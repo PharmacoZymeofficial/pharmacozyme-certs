@@ -1,41 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Field from "@/components/ui/Field";
 import Icon from "@/components/ui/Icon";
 import { Button } from "@/components/ui/Button";
 import { coverUrl } from "@/lib/coverImage";
 import { groupPrograms, type PublicDatabase } from "@/lib/programGroups";
 import { SUPPORT_WHATSAPP } from "./support";
+import type { ProgramsLoad } from "./usePrograms";
 
 interface Props {
-  category: "General" | "Official";
+  load: ProgramsLoad;
+  retry: () => void;
   onPick: (id: string | null) => void;
 }
 
-type Load = { state: "loading" } | { state: "error" } | { state: "ready"; dbs: PublicDatabase[] };
-
 /** Step 1: "Which program was your certificate for?" */
-export default function ProgramPicker({ category, onPick }: Props) {
-  const [load, setLoad] = useState<Load>({ state: "loading" });
+export default function ProgramPicker({ load, retry, onPick }: Props) {
   const [filter, setFilter] = useState("");
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`/api/databases/public?category=${category}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-      .then((d) => !cancelled && setLoad({ state: "ready", dbs: d.databases || [] }))
-      .catch(() => !cancelled && setLoad({ state: "error" }));
-    return () => {
-      cancelled = true;
-    };
-  }, [category, attempt]);
-
-  const retry = () => {
-    setLoad({ state: "loading" });
-    setAttempt((n) => n + 1);
-  };
 
   const grouped = useMemo(
     () => (load.state === "ready" ? groupPrograms(load.dbs, filter) : { featured: null, groups: [] }),
@@ -45,8 +27,7 @@ export default function ProgramPicker({ category, onPick }: Props) {
 
   return (
     <section aria-labelledby="pick-program-title">
-      <p className="font-[family-name:var(--font-label)] text-base text-pz-mid">Step 1 of 3</p>
-      <h2 id="pick-program-title" className="mt-1 text-2xl sm:text-[32px] sm:leading-[38px] font-black tracking-[-0.02em] text-pz-deep">
+      <h2 id="pick-program-title" className="text-2xl sm:text-[32px] sm:leading-[38px] font-black tracking-[-0.02em] text-pz-deep">
         Which program was your certificate for?
       </h2>
       <p className="mt-2 text-base text-pz-muted max-w-[60ch]">
@@ -121,18 +102,23 @@ export default function ProgramPicker({ category, onPick }: Props) {
   );
 }
 
-function Cover({ db, className }: { db: PublicDatabase; className: string }) {
+function Cover({ db, className, onMissing }: { db: PublicDatabase; className: string; onMissing?: () => void }) {
   const src = coverUrl(db);
   const [failed, setFailed] = useState(false);
   if (!src || failed) {
+    // The featured card drops its image area entirely instead of a big empty tile.
+    if (onMissing) return null;
     return (
       <div aria-hidden className={`${className} flex items-center justify-center bg-pz-pale text-pz-solid-deep`}>
         <Icon name="folder" size={24} />
       </div>
     );
   }
-  // eslint-disable-next-line @next/next/no-img-element -- proxied cover, already sized server-side
-  return <img src={src} alt="" loading="lazy" className={`${className} object-cover`} onError={() => setFailed(true)} />;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- proxied cover, already sized server-side
+    <img src={src} alt="" loading="lazy" className={`${className} object-cover`}
+      onError={() => { setFailed(true); onMissing?.(); }} />
+  );
 }
 
 function certificateCount(n: number) {
@@ -140,17 +126,20 @@ function certificateCount(n: number) {
 }
 
 function FeaturedProgram({ db, onPick }: { db: PublicDatabase; onPick: (id: string) => void }) {
+  const [hasCover, setHasCover] = useState(!!coverUrl(db));
   return (
     <button
       type="button"
       onClick={() => onPick(db.id)}
-      className="group mt-6 block w-full text-left rounded-3xl border border-pz-border bg-pz-surface overflow-hidden
-        shadow-[var(--shadow-pz-card)] transition-[border-color,box-shadow] duration-200
-        hover:border-pz-mid hover:shadow-[var(--shadow-pz-raised)]
-        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid
-        sm:grid sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]"
+      className={
+        "group mt-6 block w-full text-left rounded-3xl border border-pz-border bg-pz-surface overflow-hidden " +
+        "shadow-[var(--shadow-pz-card)] transition-[border-color,box-shadow] duration-200 " +
+        "hover:border-pz-mid hover:shadow-[var(--shadow-pz-raised)] " +
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid " +
+        (hasCover ? "sm:grid sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]" : "")
+      }
     >
-      <Cover db={db} className="aspect-video w-full" />
+      {hasCover && <Cover db={db} className="aspect-video w-full" onMissing={() => setHasCover(false)} />}
       <div className="p-5 sm:p-6 flex flex-col justify-center">
         <p className="font-[family-name:var(--font-label)] text-base text-pz-mid">Newest program</p>
         <p className="mt-1 font-[family-name:var(--font-display)] text-lg font-extrabold text-pz-deep">{db.name}</p>
