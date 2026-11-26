@@ -121,7 +121,7 @@
 /* The test-tube liquid (§6 Progress). */
 .pz-tube-liquid {
   background: linear-gradient(90deg, #A6EE83 0%, #7ED957 55%, #5FBF3A 100%);
-  transition: width 1s cubic-bezier(.2, .8, .2, 1);
+  transition: transform 1s cubic-bezier(.2, .8, .2, 1);
 }
 @media (prefers-reduced-motion: reduce) {
   .pz-tube-liquid { transition: none; }

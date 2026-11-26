@@ -25,7 +25,7 @@ export default function TestTube({ step, total, label, className }: TestTubeProp
         aria-valuetext={label}
         className="relative h-6 flex-1 overflow-hidden rounded-r-full rounded-l-[4px] border border-pz-border bg-pz-soft"
       >
-        <div className="pz-tube-liquid absolute inset-y-0 left-0" style={{ width: `${pct}%` }}>
+        <div className="pz-tube-liquid absolute inset-0" style={{ transform: `translateX(${pct - 100}%)` }}>
           {pct > 0 && (
             <>
               <span className="absolute right-3 top-1.5 h-1.5 w-1.5 rounded-full bg-white/60" />
