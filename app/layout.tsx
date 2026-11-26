@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Fredoka, Poppins } from "next/font/google";
+import { Fredoka, Montserrat, Poppins } from "next/font/google";
 import "./globals.css";
 
 const fredoka = Fredoka({
@@ -14,6 +14,15 @@ const poppins = Poppins({
   variable: "--font-poppins",
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "700"],
+  display: "swap",
+  fallback: ["system-ui", "sans-serif"],
+});
+
+// Display font for the public portal (PZ design system). Variable font, so no
+// weight list; the portal uses 700/800/900.
+const montserrat = Montserrat({
+  variable: "--font-montserrat",
+  subsets: ["latin"],
   display: "swap",
   fallback: ["system-ui", "sans-serif"],
 });
@@ -41,7 +50,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet" />
       </head>
-      <body className={`${fredoka.variable} ${poppins.variable} min-h-screen flex flex-col antialiased`}>
+      <body className={`${fredoka.variable} ${poppins.variable} ${montserrat.variable} min-h-screen flex flex-col antialiased`}>
         {children}
       </body>
     </html>

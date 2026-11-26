@@ -44,6 +44,93 @@
   /* Font Families */
   --font-headline: "Fredoka", sans-serif;
   --font-body: "Poppins", sans-serif;
+
+  /* ── PZ master design system (public portal) ─────────────────────────
+     Source: PZ-MASTER-DESIGN-SYSTEM.md §3. Light values here; dark values
+     override the same variables below. `solid-*` and stage tokens stay the
+     same in both themes. The old tokens above remain for the admin. */
+  --color-pz-offwhite: #F7FAF5;
+  --color-pz-surface: #FFFFFF;
+  --color-pz-soft: #EFF8EA;
+  --color-pz-deep: #0F3D22;
+  --color-pz-ink: #1A2E1F;
+  --color-pz-muted: #4D6B54;
+  --color-pz-mid: #196432;
+  --color-pz-border: #D4EACC;
+  --color-pz-outline: #707A68;
+  --color-pz-pale: #C8F0A0;
+  --color-pz-error: #BA1A1A;
+  --color-pz-error-bg: #FFDAD6;
+  --color-pz-error-ink: #93000A;
+  --color-pz-gold-ink: #7A5900;
+
+  --color-pz-lime: #7ED957;
+  --color-pz-lime-hover: #8FE36A;
+  --color-pz-gold: #C9960A;
+  --color-pz-solid-deep: #0F3D22;
+  --color-pz-solid-forest: #194B32;
+  --color-pz-solid-mid: #196432;
+  --color-pz-solid-stage: #0B2F1A;
+  --color-pz-solid-stage-card: #123B25;
+  --color-pz-solid-stage-line: #22543A;
+  --color-pz-stage-ink: #F4FBF0;
+  --color-pz-stage-muted: #A9CDB0;
+
+  --font-display: var(--font-montserrat), "Montserrat", system-ui, sans-serif;
+  --font-text: var(--font-poppins), "Poppins", system-ui, sans-serif;
+  --font-label: var(--font-fredoka), "Fredoka", system-ui, sans-serif;
+
+  --shadow-pz-card: 0 4px 24px rgba(25, 75, 50, 0.10);
+  --shadow-pz-raised: 0 16px 48px rgba(25, 75, 50, 0.18);
+  --shadow-pz-glow: 0 10px 24px -10px rgba(90, 180, 50, 0.8);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-pz-offwhite: #10150C;
+    --color-pz-surface: #0A1008;
+    --color-pz-soft: #181D14;
+    --color-pz-deep: #C8F0A0;
+    --color-pz-ink: #DFE5D6;
+    --color-pz-muted: #A9B8A5;
+    --color-pz-mid: #8FD47A;
+    --color-pz-border: #404A3A;
+    --color-pz-outline: #8A9481;
+    --color-pz-pale: #265235;
+    --color-pz-error: #FFB4AB;
+    --color-pz-error-bg: #5C1A15;
+    --color-pz-error-ink: #FFDAD6;
+    --color-pz-gold-ink: #E8C25A;
+    /* Dark theme uses borders, not shadows (§5). */
+    --shadow-pz-card: none;
+    --shadow-pz-raised: none;
+  }
+}
+
+/* Public portal root: page colour + reading font. Admin is unaffected. */
+.pz-root {
+  background-color: var(--color-pz-offwhite);
+  color: var(--color-pz-ink);
+  font-family: var(--font-text);
+}
+.pz-root h1, .pz-root h2, .pz-root h3 {
+  font-family: var(--font-display);
+  text-wrap: balance;
+}
+
+/* The test-tube liquid (§6 Progress). */
+.pz-tube-liquid {
+  background: linear-gradient(90deg, #A6EE83 0%, #7ED957 55%, #5FBF3A 100%);
+  transition: width 1s cubic-bezier(.2, .8, .2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pz-tube-liquid { transition: none; }
+  .pz-root *, .pz-root *::before, .pz-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 .material-symbols-outlined {
