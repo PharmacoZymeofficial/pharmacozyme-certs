@@ -59,6 +59,15 @@ export function rankParticipants<T extends { name?: string; certificateId?: stri
     .map((x) => x.p);
 }
 
+const TITLE_WORDS = new Set(["dr", "prof", "mr", "mrs", "ms", "miss"]);
+
+/** First real name word for greetings ("Dr.Ansa Saleem" -> "Ansa"), original casing. */
+export function displayFirstName(name: unknown): string {
+  const words = String(name ?? "").split(/[\s.,]+/).filter(Boolean);
+  const first = words.find((w) => !TITLE_WORDS.has(w.toLowerCase()));
+  return first ?? words.join(" ");
+}
+
 /** Prefix-query variants for Firestore, including the "Dr" spellings stored in the data. */
 export function titleVariants(query: string): string[] {
   const raw = query.replace(/\s+/g, " ").trim();

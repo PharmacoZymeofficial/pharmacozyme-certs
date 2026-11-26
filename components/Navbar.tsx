@@ -3,63 +3,69 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import Icon, { type IconName } from "@/components/ui/Icon";
 
+const PAGES: { href: string; label: string; icon: IconName }[] = [
+  { href: "/verify", label: "Verification", icon: "badge-check" },
+  { href: "/official", label: "Official", icon: "award" },
+];
+
+/**
+ * Public top menu (PZ design system §7): off-white, sticky, logo left, page
+ * pills with the current one in forest + white, Support as a text button.
+ * Phone: icon-only 44px pills (labels kept for screen readers).
+ */
 export default function Navbar() {
   const pathname = usePathname();
 
   return (
-    <nav className="fixed top-0 w-full z-50 bg-white/80 backdrop-blur-xl shadow-sm shadow-green-900/5">
-      <div className="flex justify-between items-center px-4 sm:px-6 lg:px-8 h-14 sm:h-16 max-w-full mx-auto">
-        {/* Logo with Image — links to pharmacozyme.com */}
+    <nav className="sticky top-0 z-30 w-full border-b border-pz-border bg-pz-offwhite" aria-label="Main">
+      <div className="mx-auto flex h-16 sm:h-20 max-w-[1320px] items-center justify-between gap-3 px-4 sm:px-6">
         <a
           href="https://pharmacozyme.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-2 sm:gap-3 hover:opacity-80 transition-opacity"
+          className="flex min-h-[44px] items-center gap-2 sm:gap-3 rounded-full
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid"
         >
-          <div className="relative w-8 h-8 sm:w-10 sm:h-10">
-            <Image
-              src="/pharmacozyme-logo.png"
-              alt="PharmacoZyme Logo"
-              fill
-              sizes="40px"
-              className="object-contain"
-              priority
-            />
-          </div>
-          <span className="font-headline text-lg sm:text-2xl font-bold text-green-800">
+          <span className="relative h-8 w-8 sm:h-10 sm:w-10">
+            <Image src="/pharmacozyme-logo.png" alt="PharmacoZyme Logo" fill sizes="40px" className="object-contain" priority />
+          </span>
+          <span className="font-[family-name:var(--font-display)] text-lg sm:text-2xl font-black tracking-[-0.02em] text-pz-deep">
             PharmacoZyme
           </span>
         </a>
 
-        {/* Navigation — icons only on mobile, full text on md+ */}
-        <div className="flex items-center gap-2 sm:gap-6 sm:space-x-2">
-          <Link
-            href="/verify"
-            className={`flex items-center gap-1.5 font-body font-medium text-sm ${
-              pathname === "/verify" ? "text-green-700 border-b-2 border-green-600 pb-1" : "text-stone-600 hover:text-green-600"
-            } transition-colors`}
-          >
-            <span className="material-symbols-outlined text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>verified</span>
-            <span className="hidden md:inline">Verification</span>
-          </Link>
-          <Link
-            href="/official"
-            className={`flex items-center gap-1.5 font-body font-medium text-sm ${
-              pathname === "/official" ? "text-green-700 border-b-2 border-green-600 pb-1" : "text-stone-600 hover:text-green-600"
-            } transition-colors`}
-          >
-            <span className="material-symbols-outlined text-lg" style={{ fontVariationSettings: "'FILL' 1" }}>workspace_premium</span>
-            <span className="hidden md:inline">Official</span>
-          </Link>
+        <div className="flex items-center gap-1 sm:gap-2">
+          {PAGES.map((p) => {
+            const current = pathname === p.href;
+            return (
+              <Link
+                key={p.href}
+                href={p.href}
+                aria-current={current ? "page" : undefined}
+                className={
+                  "inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-3 md:px-4 " +
+                  "font-[family-name:var(--font-display)] text-[15px] font-bold transition-colors duration-150 " +
+                  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid " +
+                  (current ? "bg-pz-solid-forest text-white" : "text-pz-ink hover:bg-pz-soft")
+                }
+              >
+                <Icon name={p.icon} />
+                <span className="sr-only md:not-sr-only">{p.label}</span>
+              </Link>
+            );
+          })}
           <a
             href="https://wa.me/923700199429"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-1.5 font-body font-medium text-sm text-stone-600 hover:text-green-600 transition-colors"
+            className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-3
+              font-[family-name:var(--font-display)] text-[15px] font-bold text-pz-mid hover:underline underline-offset-4
+              focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid"
           >
-            <span className="material-symbols-outlined text-lg">support_agent</span>
-            <span className="hidden md:inline">Support</span>
+            <Icon name="message-circle" />
+            <span className="sr-only md:not-sr-only">Support</span>
           </a>
         </div>
       </div>

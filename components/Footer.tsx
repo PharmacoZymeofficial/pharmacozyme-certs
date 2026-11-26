@@ -1,49 +1,41 @@
 import Image from "next/image";
 
+/** Deep-green footer (PZ design system §7). Same links and words as before. */
 export default function Footer() {
   return (
-    <footer className="w-full border-t border-stone-100 bg-white pt-8 sm:pt-12 pb-6 sm:pb-8 mt-12 sm:mt-20">
-      <div className="flex flex-col items-center justify-center gap-3 sm:gap-4 px-4 text-center">
-        {/* Logo with Image — links to pharmacozyme.com */}
+    <footer className="w-full bg-pz-solid-deep text-pz-stage-ink">
+      <div className="mx-auto flex max-w-[1320px] flex-col items-center gap-4 px-4 sm:px-6 py-10 sm:py-12 text-center">
         <a
           href="https://pharmacozyme.com"
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center gap-2 hover:opacity-80 transition-opacity"
+          className="flex min-h-[44px] items-center gap-2 rounded-full
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-lime"
         >
-          <div className="relative w-8 h-8 sm:w-10 sm:h-10">
-            <Image
-              src="/pharmacozyme-logo.png"
-              alt="PharmacoZyme Logo"
-              fill
-              className="object-contain"
-            />
-          </div>
-          <span className="font-headline font-semibold text-green-700 text-lg sm:text-xl">
-            PharmacoZyme
+          <span className="relative h-9 w-9 rounded-full bg-white">
+            <Image src="/pharmacozyme-logo.png" alt="PharmacoZyme Logo" fill sizes="36px" className="object-contain p-0.5" />
           </span>
+          <span className="font-[family-name:var(--font-display)] text-xl font-black tracking-[-0.02em]">PharmacoZyme</span>
         </a>
-        
-        <div className="flex flex-wrap justify-center gap-4 sm:gap-6 md:gap-8 px-4">
-          <a className="font-body text-[11px] sm:text-xs text-stone-400 hover:text-green-600 transition-colors duration-150" href="#">
-            Privacy Policy
-          </a>
-          <a className="font-body text-[11px] sm:text-xs text-stone-400 hover:text-green-600 transition-colors duration-150" href="#">
-            Terms of Service
-          </a>
-          <a className="font-body text-[11px] sm:text-xs text-stone-400 hover:text-green-600 transition-colors duration-150" href="#">
-            API Documentation
-          </a>
-          <a className="font-body text-[11px] sm:text-xs text-stone-400 hover:text-green-600 transition-colors duration-150" href="#">
-            Contact Compliance
-          </a>
+        <p className="font-[family-name:var(--font-label)] text-base text-pz-stage-muted">Educating with Innovation</p>
+
+        <a
+          href="https://wa.me/923700199429"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-[44px] items-center gap-2 text-[15px] font-semibold text-pz-lime hover:underline underline-offset-4"
+        >
+          WhatsApp +92 370 0199429
+        </a>
+
+        <div className="flex flex-wrap justify-center gap-x-6 gap-y-1">
+          {["Privacy Policy", "Terms of Service", "API Documentation", "Contact Compliance"].map((label) => (
+            <a key={label} href="#" className="inline-flex min-h-[44px] items-center text-[15px] text-pz-stage-muted hover:text-pz-stage-ink">
+              {label}
+            </a>
+          ))}
         </div>
-        <p className="font-body text-[11px] sm:text-xs text-stone-500">
-          © 2024 PharmacoZyme. Advanced Clinical Verification Systems.
-        </p>
-        <div className="pt-2 sm:pt-4">
-          <div className="w-12 h-0.5 bg-green-600/20 mx-auto"></div>
-        </div>
+        <p className="text-[15px] text-pz-stage-muted">© 2024 PharmacoZyme. Advanced Clinical Verification Systems.</p>
       </div>
     </footer>
   );

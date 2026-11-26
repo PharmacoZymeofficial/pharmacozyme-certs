@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { normalizeName, nameTokens, matchScore, rankParticipants, titleVariants } from "@/lib/nameMatch";
+import { normalizeName, nameTokens, matchScore, rankParticipants, titleVariants, displayFirstName } from "@/lib/nameMatch";
 
 describe("normalizeName", () => {
   it("drops titles, punctuation, case and extra spaces", () => {
@@ -62,6 +62,23 @@ describe("rankParticipants", () => {
   it("defaults the limit to 20", () => {
     const many = Array.from({ length: 50 }, (_, i) => ({ name: "Ali " + i, certificateId: String(i) }));
     expect(rankParticipants("ali", many)).toHaveLength(20);
+  });
+});
+
+describe("displayFirstName", () => {
+  it("skips a leading title and keeps the original casing", () => {
+    expect(displayFirstName("Dr Ansa Saleem")).toBe("Ansa");
+    expect(displayFirstName("Dr.Ansa Saleem")).toBe("Ansa");
+    expect(displayFirstName("Prof. Dr. Ali Khan")).toBe("Ali");
+    expect(displayFirstName("ABDULREHMAN KHAN")).toBe("ABDULREHMAN");
+  });
+  it("keeps a name that only looks like a title prefix", () => {
+    expect(displayFirstName("Drake Ali")).toBe("Drake");
+  });
+  it("falls back to the whole name when it is only a title, and to '' when empty", () => {
+    expect(displayFirstName("Dr")).toBe("Dr");
+    expect(displayFirstName("")).toBe("");
+    expect(displayFirstName(undefined)).toBe("");
   });
 });
 
