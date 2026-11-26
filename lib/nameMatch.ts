@@ -72,8 +72,9 @@ export function displayFirstName(name: unknown): string {
 export function titleVariants(query: string): string[] {
   const raw = query.replace(/\s+/g, " ").trim();
   const title = raw.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase());
-  const out = [raw, raw.toLowerCase(), title];
+  const upper = raw.toUpperCase();
+  const out = [raw, raw.toLowerCase(), title, upper];
   const startsWithTitle = TITLE_RE.test(raw.toLowerCase().replace(/[.,]/g, " ").replace(/\s+/g, " "));
-  if (!startsWithTitle && title) out.push(`Dr ${title}`, `Dr. ${title}`, `Dr.${title}`);
+  if (!startsWithTitle && title) out.push(`Dr ${title}`, `Dr. ${title}`, `Dr.${title}`, `DR ${upper}`);
   return [...new Set(out.filter(Boolean))];
 }

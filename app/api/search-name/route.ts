@@ -4,13 +4,16 @@ import { rateLimit } from "@/lib/rateLimit";
 import { parseCategoryParam } from "@/lib/category";
 import { matchScore, rankParticipants, titleVariants } from "@/lib/nameMatch";
 import { toPublicResult, type DbDoc, type ParticipantDoc, type PublicSearchResult } from "@/lib/publicResult";
+import { gatherAcross } from "@/lib/gather";
 
 // Public by design: this backs the "search by name" verification flow.
 // High-Unicode sentinel used to match all strings with a given prefix in range queries.
-const RANGE_SENTINEL = "";
+const RANGE_SENTINEL = String.fromCharCode(0xf8ff); // U+F8FF, written out so no editor can strip it
 const LIMIT = 20;
 // Unscoped search gathers a few more candidates than it returns, then re-ranks.
 const GATHER = 60;
+// Databases searched at once in the unscoped path (each runs all name variants in parallel).
+const DB_CONCURRENCY = 6;
 
 function getClientIp(req: NextRequest): string {
   return (
@@ -73,26 +76,33 @@ export async function GET(request: NextRequest) {
   const seen = new Set<string>();
   const variants = titleVariants(name);
 
+  // Every prefix query below runs in parallel (variants at once; databases in
+  // batches of DB_CONCURRENCY), not one round trip after another.
+  const add = (r: PublicSearchResult) => {
+    if (!r.uniqueCertId || seen.has(r.uniqueCertId)) return;
+    seen.add(r.uniqueCertId);
+    results.push(r);
+  };
+
   // Search 1: certificates collection by recipientName prefix.
   try {
     const certRef = adminDb.collection("certificates");
-    for (const variant of variants) {
-      if (results.length >= GATHER) break;
-      let certQuery = certRef
-        .where("recipientName", ">=", variant)
-        .where("recipientName", "<=", variant + RANGE_SENTINEL);
-      if (category) certQuery = certQuery.where("category", "==", category);
-      const snap = await certQuery.limit(15).get();
-
+    const snaps = await Promise.all(
+      variants.map((variant) => {
+        let certQuery = certRef
+          .where("recipientName", ">=", variant)
+          .where("recipientName", "<=", variant + RANGE_SENTINEL);
+        if (category) certQuery = certQuery.where("category", "==", category);
+        return certQuery.limit(15).get();
+      })
+    );
+    for (const snap of snaps) {
       for (const d of snap.docs) {
         const data = d.data() as Record<string, unknown>;
         if (subCategory && data.subCategory !== subCategory) continue;
-        const key = (data.uniqueCertId as string) || d.id;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        results.push({
+        add({
           id: d.id,
-          uniqueCertId: (data.uniqueCertId as string) || "",
+          uniqueCertId: (data.uniqueCertId as string) || d.id,
           recipientName: (data.recipientName as string) || "",
           category: (data.category as string) || "",
           subCategory: (data.subCategory as string) || "",
@@ -111,29 +121,32 @@ export async function GET(request: NextRequest) {
   // Search 2: participants subcollections.
   try {
     const dbSnap = await adminDb.collection("databases").get();
-    for (const dbDoc of dbSnap.docs) {
-      if (results.length >= GATHER) break;
-      const dbData = dbDoc.data() as DbDoc;
-      if (subCategory && dbData.subCategory !== subCategory) continue;
-      if (category && dbData.category !== category) continue;
-
-      const participantsRef = adminDb.collection("databases").doc(dbDoc.id).collection("participants");
-      for (const variant of variants) {
-        if (results.length >= GATHER) break;
-        const snap = await participantsRef
-          .where("name", ">=", variant)
-          .where("name", "<=", variant + RANGE_SENTINEL)
-          .limit(10)
-          .get();
-        for (const p of snap.docs) {
-          const pData = p.data() as ParticipantDoc;
-          if (!pData.certificateId) continue; // not issued yet
-          if (seen.has(pData.certificateId)) continue;
-          seen.add(pData.certificateId);
-          results.push(toPublicResult(pData, dbData, p.id));
-        }
-      }
-    }
+    const dbs = dbSnap.docs.filter((d) => {
+      const dbData = d.data() as DbDoc;
+      if (subCategory && dbData.subCategory !== subCategory) return false;
+      if (category && dbData.category !== category) return false;
+      return true;
+    });
+    const found = await gatherAcross(
+      dbs,
+      async (dbDoc) => {
+        const dbData = dbDoc.data() as DbDoc;
+        const participantsRef = adminDb.collection("databases").doc(dbDoc.id).collection("participants");
+        const snaps = await Promise.all(
+          variants.map((variant) =>
+            participantsRef.where("name", ">=", variant).where("name", "<=", variant + RANGE_SENTINEL).limit(10).get()
+          )
+        );
+        return snaps.flatMap((snap) =>
+          snap.docs
+            .map((p) => ({ data: p.data() as ParticipantDoc, id: p.id }))
+            .filter((p) => !!p.data.certificateId) // not issued yet
+            .map((p) => toPublicResult(p.data, dbData, p.id))
+        );
+      },
+      { concurrency: DB_CONCURRENCY, stopAt: GATHER }
+    );
+    found.forEach(add);
   } catch (e) {
     console.error("search-name Search-2 (participants subcollections) failed", e);
   }

@@ -6,7 +6,7 @@ import TestTube from "@/components/ui/TestTube";
 import Icon from "@/components/ui/Icon";
 import VerificationResult from "@/components/VerificationResult";
 import CrossCategoryHint from "@/components/verify/shared/CrossCategoryHint";
-import { findReducer, initFlow, stepNumber, toParams, type FindAction } from "@/lib/findFlow";
+import { findReducer, initFlow, stepNumber, toParams, verifyQuery, type FindAction } from "@/lib/findFlow";
 import type { Certificate } from "@/lib/types";
 import { sfx } from "@/lib/sfx";
 import ProgramPicker from "./ProgramPicker";
@@ -66,7 +66,8 @@ export default function FindCertificate({ category }: Props) {
 
       <div className="mt-8">
         {state.step === "program" && (
-          <ProgramPicker load={load} retry={retry} onPick={(id) => go({ type: "pickProgram", id })} />
+          <ProgramPicker load={load} retry={retry} onPick={(id) => go({ type: "pickProgram", id })}
+            onUseId={() => go({ type: "useId" })} />
         )}
 
         {state.step === "name" && (
@@ -104,7 +105,7 @@ function ResultStep({ certId, category, onBack }: { certId: string; category: "G
 
   useEffect(() => {
     let cancelled = false;
-    const params = new URLSearchParams({ certId, category });
+    const params = verifyQuery(certId);
     fetch(`/api/verify?${params}`)
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));

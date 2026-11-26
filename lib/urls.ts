@@ -23,6 +23,12 @@ export function buildVerificationUrl(certId: string): string {
   return `${baseUrl()}/verify?certId=${encodeURIComponent(certId)}`;
 }
 
+/** Relative verify-page link matching the certificate's category. */
+export function verifyPagePath(certId: string, category: string | undefined): string {
+  const page = category === "Official" ? "/official" : "/verify";
+  return `${page}?certId=${encodeURIComponent(certId)}`;
+}
+
 /** Recipient-facing certificate page (claim/download view). */
 export function buildCertificateUrl(certId: string): string {
   return `${baseUrl()}/certificate?certId=${encodeURIComponent(certId)}`;

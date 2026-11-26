@@ -68,6 +68,15 @@ export function toParams(s: FindState): URLSearchParams {
   return out;
 }
 
+/**
+ * Query for /api/verify from the result step. No category on purpose: Official
+ * certificates still arrive on /verify (QR codes from lib/urls, the certificate
+ * page's "Verify Authenticity"), and must open on their result, as on main.
+ */
+export function verifyQuery(certId: string): URLSearchParams {
+  return new URLSearchParams({ certId });
+}
+
 export function stepNumber(s: FindState): 1 | 2 | 3 {
   if (s.step === "program") return 1;
   if (s.step === "result") return 3;

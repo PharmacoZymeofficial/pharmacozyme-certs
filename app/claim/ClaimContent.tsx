@@ -9,6 +9,7 @@ import { Button, LinkButton } from "@/components/ui/Button";
 import { Certificate } from "@/lib/types";
 import { sfx } from "@/lib/sfx";
 import { displayFirstName } from "@/lib/nameMatch";
+import { verifyPagePath } from "@/lib/urls";
 
 type ClaimStage = "loading" | "ready" | "opening" | "revealed" | "error";
 
@@ -179,7 +180,7 @@ export function ClaimContent({ certId }: { certId: string }) {
                 <Flask filling={false} />
               </div>
               <div className="mt-8">
-                <Button onClick={handleOpen} icon="award" aria-label="Open certificate">
+                <Button onClick={handleOpen} icon="award">
                   Tap to Open
                 </Button>
               </div>
@@ -295,7 +296,7 @@ export function ClaimContent({ certId }: { certId: string }) {
                     </a>
                   )}
                   <LinkButton
-                    href={`/verify?certId=${encodeURIComponent(certificate.uniqueCertId)}`}
+                    href={verifyPagePath(certificate.uniqueCertId, certificate.category)}
                     variant="quiet"
                     icon="badge-check"
                     className="flex-1"

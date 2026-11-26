@@ -13,10 +13,11 @@ interface Props {
   load: ProgramsLoad;
   retry: () => void;
   onPick: (id: string | null) => void;
+  onUseId: () => void;
 }
 
 /** Step 1: "Which program was your certificate for?" */
-export default function ProgramPicker({ load, retry, onPick }: Props) {
+export default function ProgramPicker({ load, retry, onPick, onUseId }: Props) {
   const [filter, setFilter] = useState("");
 
   const grouped = useMemo(
@@ -90,13 +91,21 @@ export default function ProgramPicker({ load, retry, onPick }: Props) {
           {filter && grouped.groups.length === 0 && !grouped.featured && (
             <p className="mt-6 text-pz-muted">No program matches “{filter}”. Try a shorter word, or search all programs.</p>
           )}
-
-          <div className="mt-8">
-            <Button variant="quiet" icon="search" onClick={() => onPick(null)}>
-              I&apos;m not sure which program
-            </Button>
-          </div>
         </>
+      )}
+
+      {/* Always offered once loading is done, so an empty or failed program list
+          is never a dead end: search everything, or go straight to the ID. */}
+      {load.state !== "loading" && (
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Button variant="quiet" icon="search" onClick={() => onPick(null)}>
+            I&apos;m not sure which program
+          </Button>
+          <button type="button" onClick={onUseId}
+            className="inline-flex min-h-[44px] items-center gap-2 px-2 font-bold text-pz-mid hover:underline underline-offset-4">
+            <Icon name="hash" /> Have a certificate ID? Enter it instead
+          </button>
+        </div>
       )}
     </section>
   );
