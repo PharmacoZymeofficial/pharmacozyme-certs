@@ -2,15 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { rateLimit } from "@/lib/rateLimit";
 import { parseCategoryParam } from "@/lib/category";
+import { matchScore, rankParticipants, titleVariants } from "@/lib/nameMatch";
+import { toPublicResult, type DbDoc, type ParticipantDoc, type PublicSearchResult } from "@/lib/publicResult";
 
 // Public by design: this backs the "search by name" verification flow.
 // High-Unicode sentinel used to match all strings with a given prefix in range queries.
-const RANGE_SENTINEL = "\uf8ff";
-
-function nameVariants(name: string): string[] {
-  const title = name.replace(/\b\w/g, (c) => c.toUpperCase());
-  return [...new Set([name, name.toLowerCase(), name.toUpperCase(), title])];
-}
+const RANGE_SENTINEL = "";
+const LIMIT = 20;
+// Unscoped search gathers a few more candidates than it returns, then re-ranks.
+const GATHER = 60;
 
 function getClientIp(req: NextRequest): string {
   return (
@@ -41,108 +41,109 @@ export async function GET(request: NextRequest) {
   }
 
   const adminDb = getAdminDb();
-  const results: Record<string, unknown>[] = [];
+
+  // ── Scoped: one program. Load its participant names once and match in memory,
+  // so titles ("Dr."), dots, spacing and word order don't hide anyone.
+  if (databaseId) {
+    try {
+      const dbSnap = await adminDb.collection("databases").doc(databaseId).get();
+      if (!dbSnap.exists) return NextResponse.json({ results: [] });
+      const dbData = (dbSnap.data() || {}) as DbDoc;
+      if (category && dbData.category !== category) return NextResponse.json({ results: [] });
+      if (subCategory && dbData.subCategory !== subCategory) return NextResponse.json({ results: [] });
+
+      const snap = await adminDb
+        .collection("databases")
+        .doc(databaseId)
+        .collection("participants")
+        .select("name", "certificateId", "status", "issueDate", "createdAt", "driveLink")
+        .get();
+      const docs = snap.docs.map((d) => ({ ...(d.data() as ParticipantDoc), _docId: d.id }));
+      const results = rankParticipants(name, docs, LIMIT).map((p) => toPublicResult(p, dbData, p._docId));
+      return NextResponse.json({ results });
+    } catch (e) {
+      console.error("search-name scoped search failed", e);
+      return NextResponse.json({ error: "Search failed" }, { status: 500 });
+    }
+  }
+
+  // ── Unscoped ("I'm not sure which program"): Firestore prefix queries over the
+  // title variants, then re-ranked with the same word matcher.
+  const results: PublicSearchResult[] = [];
   const seen = new Set<string>();
+  const variants = titleVariants(name);
 
   // Search 1: certificates collection by recipientName prefix.
-  if (!databaseId) {
-    try {
-      const certRef = adminDb.collection("certificates");
-      for (const variant of nameVariants(name)) {
-        if (results.length >= 20) break;
-        let certQuery = certRef
-          .where("recipientName", ">=", variant)
-          .where("recipientName", "<=", variant + RANGE_SENTINEL);
-        if (category) certQuery = certQuery.where("category", "==", category);
-        const snap = await certQuery.limit(15).get();
+  try {
+    const certRef = adminDb.collection("certificates");
+    for (const variant of variants) {
+      if (results.length >= GATHER) break;
+      let certQuery = certRef
+        .where("recipientName", ">=", variant)
+        .where("recipientName", "<=", variant + RANGE_SENTINEL);
+      if (category) certQuery = certQuery.where("category", "==", category);
+      const snap = await certQuery.limit(15).get();
 
-        for (const d of snap.docs) {
-          const data = d.data() as Record<string, unknown>;
-          if (subCategory && data.subCategory !== subCategory) continue;
-          const key = (data.uniqueCertId as string) || d.id;
-          if (!seen.has(key)) {
-            seen.add(key);
-            results.push({
-              id: d.id,
-              uniqueCertId: data.uniqueCertId || "",
-              recipientName: data.recipientName || "",
-              category: data.category || "",
-              subCategory: data.subCategory || "",
-              topic: data.topic || "",
-              certType: data.certType || "",
-              issueDate: (data.issueDate || data.createdAt || "") as string,
-              status: data.status || "generated",
-              driveLink: data.driveLink || "",
-            });
-          }
-          if (results.length >= 20) break;
-        }
+      for (const d of snap.docs) {
+        const data = d.data() as Record<string, unknown>;
+        if (subCategory && data.subCategory !== subCategory) continue;
+        const key = (data.uniqueCertId as string) || d.id;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        results.push({
+          id: d.id,
+          uniqueCertId: (data.uniqueCertId as string) || "",
+          recipientName: (data.recipientName as string) || "",
+          category: (data.category as string) || "",
+          subCategory: (data.subCategory as string) || "",
+          topic: (data.topic as string) || "",
+          certType: (data.certType as string) || "",
+          issueDate: ((data.issueDate || data.createdAt || "") as string),
+          status: (data.status as string) || "generated",
+          driveLink: (data.driveLink as string) || "",
+        });
       }
-    } catch (e) {
-      console.error("search-name Search-1 (certificates by recipientName) failed — missing composite index?", e);
     }
+  } catch (e) {
+    console.error("search-name Search-1 (certificates by recipientName) failed — missing composite index?", e);
   }
 
   // Search 2: participants subcollections.
-  if (results.length < 20) {
-    try {
-      let dbDocs: { id: string; data: () => Record<string, unknown> }[];
-      if (databaseId) {
-        const dbSnap = await adminDb.collection("databases").doc(databaseId).get();
-        if (!dbSnap.exists) {
-          return NextResponse.json({ results: [] });
-        }
-        dbDocs = [{ id: dbSnap.id, data: () => dbSnap.data() as Record<string, unknown> }];
-      } else {
-        const snap = await adminDb.collection("databases").get();
-        dbDocs = snap.docs.map((d) => ({ id: d.id, data: () => d.data() as Record<string, unknown> }));
-      }
+  try {
+    const dbSnap = await adminDb.collection("databases").get();
+    for (const dbDoc of dbSnap.docs) {
+      if (results.length >= GATHER) break;
+      const dbData = dbDoc.data() as DbDoc;
+      if (subCategory && dbData.subCategory !== subCategory) continue;
+      if (category && dbData.category !== category) continue;
 
-      for (const dbDoc of dbDocs) {
-        if (results.length >= 20) break;
-        const dbData = dbDoc.data();
-        if (subCategory && dbData.subCategory !== subCategory) continue;
-        if (category && dbData.category !== category) continue;
-
-        const participantsRef = adminDb
-          .collection("databases")
-          .doc(dbDoc.id)
-          .collection("participants");
-
-        for (const variant of nameVariants(name)) {
-          if (results.length >= 20) break;
-          const snap = await participantsRef
-            .where("name", ">=", variant)
-            .where("name", "<=", variant + RANGE_SENTINEL)
-            .limit(10)
-            .get();
-
-          for (const p of snap.docs) {
-            const pData = p.data() as Record<string, unknown>;
-            const certId = (pData.certificateId as string) || p.id;
-            if (!seen.has(certId)) {
-              seen.add(certId);
-              results.push({
-                id: p.id,
-                uniqueCertId: certId,
-                recipientName: (pData.name as string) || "",
-                category: (dbData.category as string) || "",
-                subCategory: (dbData.subCategory as string) || "",
-                topic: (dbData.topic as string) || "",
-                certType: (dbData.topic as string) || (dbData.subCategory as string) || "",
-                issueDate: (pData.issueDate || pData.createdAt || "") as string,
-                status: (pData.status as string) || "generated",
-                driveLink: (pData.driveLink as string) || "",
-              });
-            }
-            if (results.length >= 20) break;
-          }
+      const participantsRef = adminDb.collection("databases").doc(dbDoc.id).collection("participants");
+      for (const variant of variants) {
+        if (results.length >= GATHER) break;
+        const snap = await participantsRef
+          .where("name", ">=", variant)
+          .where("name", "<=", variant + RANGE_SENTINEL)
+          .limit(10)
+          .get();
+        for (const p of snap.docs) {
+          const pData = p.data() as ParticipantDoc;
+          if (!pData.certificateId) continue; // not issued yet
+          if (seen.has(pData.certificateId)) continue;
+          seen.add(pData.certificateId);
+          results.push(toPublicResult(pData, dbData, p.id));
         }
       }
-    } catch (e) {
-      console.error("search-name Search-2 (participants subcollections) failed", e);
     }
+  } catch (e) {
+    console.error("search-name Search-2 (participants subcollections) failed", e);
   }
 
-  return NextResponse.json({ results: results.slice(0, 20) });
+  const ranked = results
+    .map((r) => ({ r, score: matchScore(name, r.recipientName) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score || a.r.recipientName.localeCompare(b.r.recipientName))
+    .slice(0, LIMIT)
+    .map((x) => x.r);
+
+  return NextResponse.json({ results: ranked });
 }
