@@ -18,6 +18,7 @@ export default function TestTube({ step, total, label, className }: TestTubeProp
     <div className={"flex items-center gap-3 " + (className || "")}>
       <div
         role="progressbar"
+        aria-label="Progress"
         aria-valuemin={0}
         aria-valuemax={total}
         aria-valuenow={Math.min(Math.max(step, 0), total)}
