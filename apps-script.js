@@ -83,7 +83,16 @@ function doPost(e) {
     console.log("Received action:", action);
     
     let result;
-    
+
+    // Sheet writes run one at a time (see SHEET_WRITE_ACTIONS_). Drive uploads
+    // stay concurrent. waitLock throws after 30s, which the catch below reports.
+    let lock = null;
+    if (SHEET_WRITE_ACTIONS_[action]) {
+      lock = LockService.getScriptLock();
+      lock.waitLock(30000);
+    }
+
+    try {
     switch (action) {
       case "createSheet":
         result = createNewSheet(payload);
@@ -148,7 +157,10 @@ function doPost(e) {
       default:
         throw new Error("Unknown action: " + action);
     }
-    
+    } finally {
+      if (lock) lock.releaseLock();
+    }
+
     return ContentService
       .createTextOutput(JSON.stringify(result))
       .setMimeType(ContentService.MimeType.JSON);
@@ -327,6 +339,120 @@ function managedColMap_(sheet) {
   return map;
 }
 
+// ===== ROW MATCHING =====
+// One rule for every sheet write (syncData, upsertRow, updateCertIds), so the
+// ID update and the full sync always land on the same row. Before this, the ID
+// update matched on email alone and the sync on an exact name+email string, so
+// a tiny name difference ("Dr." vs "Dr", a double space) made the sync append a
+// duplicate row at the bottom and leave the original row half-filled.
+
+// Lowercase, punctuation to spaces, collapse whitespace, drop a leading "Dr" title.
+function normName_(v) {
+  var s = String(v == null ? "" : v).toLowerCase();
+  s = s.replace(/[.,'"`()\-_]/g, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+  return s.replace(/^dr\s+/, "");
+}
+
+function normEmail_(v) {
+  return String(v == null ? "" : v).toLowerCase().replace(/^\s+|\s+$/g, "");
+}
+
+/**
+ * sheetRows: [{ name, email, certificateId }] in sheet order (index 0 = row 2).
+ * payload:   [{ name, email, certificateId? }].
+ * Returns, per payload entry, the sheet row index it maps to, or -1 (not found).
+ *
+ * Passes, each claiming a row at most once:
+ *   1. same certificate ID and same email
+ *   2. same normalised name + email
+ *   3. same email, only when that email is unique in the sheet AND in the payload
+ * opts.protectCertIds: never pick a row whose ID cell already holds a different ID
+ * (used by updateCertIds so a second person sharing an email can't overwrite it).
+ */
+function matchSheetRows_(sheetRows, payload, opts) {
+  var protect = !!(opts && opts.protectCertIds);
+  var claimed = {};
+  var result = [];
+  var i, r;
+
+  var byCertEmail = {}, byKey = {}, byEmail = {}, emailCountSheet = {}, emailCountPayload = {};
+  for (r = 0; r < sheetRows.length; r++) {
+    var sn = normName_(sheetRows[r].name), se = normEmail_(sheetRows[r].email);
+    var sc = String(sheetRows[r].certificateId == null ? "" : sheetRows[r].certificateId).replace(/^\s+|\s+$/g, "");
+    if (!sn && !se) continue;
+    if (sc) (byCertEmail[sc + "|" + se] = byCertEmail[sc + "|" + se] || []).push(r);
+    (byKey[sn + "|" + se] = byKey[sn + "|" + se] || []).push(r);
+    if (se) {
+      (byEmail[se] = byEmail[se] || []).push(r);
+      emailCountSheet[se] = (emailCountSheet[se] || 0) + 1;
+    }
+  }
+  for (i = 0; i < payload.length; i++) {
+    var pe0 = normEmail_(payload[i].email);
+    if (pe0) emailCountPayload[pe0] = (emailCountPayload[pe0] || 0) + 1;
+    result.push(-1);
+  }
+
+  function usable(row, certId) {
+    if (claimed[row]) return false;
+    if (!protect) return true;
+    var cur = String(sheetRows[row].certificateId == null ? "" : sheetRows[row].certificateId).replace(/^\s+|\s+$/g, "");
+    return !cur || !certId || cur === certId;
+  }
+  function take(list, idx, certId) {
+    if (!list) return false;
+    for (var k = 0; k < list.length; k++) {
+      if (usable(list[k], certId)) { claimed[list[k]] = true; result[idx] = list[k]; return true; }
+    }
+    return false;
+  }
+
+  // Pass 1: certificate ID + email.
+  for (i = 0; i < payload.length; i++) {
+    var c1 = String(payload[i].certificateId || "").replace(/^\s+|\s+$/g, "");
+    if (c1) take(byCertEmail[c1 + "|" + normEmail_(payload[i].email)], i, c1);
+  }
+  // Pass 2: normalised name + email.
+  for (i = 0; i < payload.length; i++) {
+    if (result[i] !== -1) continue;
+    var n2 = normName_(payload[i].name), e2 = normEmail_(payload[i].email);
+    if (!n2 && !e2) continue;
+    take(byKey[n2 + "|" + e2], i, String(payload[i].certificateId || ""));
+  }
+  // Pass 3: unique email.
+  for (i = 0; i < payload.length; i++) {
+    if (result[i] !== -1) continue;
+    var e3 = normEmail_(payload[i].email);
+    if (!e3 || emailCountSheet[e3] !== 1 || emailCountPayload[e3] !== 1) continue;
+    take(byEmail[e3], i, String(payload[i].certificateId || ""));
+  }
+  return result;
+}
+
+// Reads { name, email, certificateId } for every data row using resolved columns.
+function readMatchRows_(sheet, cols) {
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+  var n = lastRow - 1;
+  function col(c) { return c ? sheet.getRange(2, c, n, 1).getValues() : null; }
+  var names = col(cols.name), emails = col(cols.email), ids = col(cols.certificateId);
+  var rows = [];
+  for (var i = 0; i < n; i++) {
+    rows.push({
+      name: names ? names[i][0] : "",
+      email: emails ? emails[i][0] : "",
+      certificateId: ids ? ids[i][0] : "",
+    });
+  }
+  return rows;
+}
+
+// Serialise every sheet-writing action: they read a column, change it and write
+// it back, so two running at once could silently undo each other's writes.
+var SHEET_WRITE_ACTIONS_ = {
+  syncData: true, upsertRow: true, updateCertIds: true, clearCertIdsByEmail: true, deleteRows: true
+};
+
 function syncData(payload) {
   const { spreadsheetId, tabName, mode } = payload;
 
@@ -367,46 +493,50 @@ function syncData(payload) {
       }
     }
 
-    // Index existing rows by name+email.
-    var lastRow = sheet.getLastRow();
-    var rowByKey = {};
-    if (lastRow > 1) {
-      var nameCol = managedCol.name, emailCol = managedCol.email;
-      var keyVals = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
-      for (var r = 0; r < keyVals.length; r++) {
-        var nm = String(keyVals[r][nameCol - 1] || "").toLowerCase().replace(/^\s+|\s+$/g, "");
-        var em = String(keyVals[r][emailCol - 1] || "").toLowerCase().replace(/^\s+|\s+$/g, "");
-        if (nm || em) rowByKey[nm + "_" + em] = r + 2;
-      }
-    }
-
     function fmt(field, p) {
       if (field === "emailSent") return p.emailSent ? "Yes" : "No";
       return p[field] == null ? "" : p[field];
     }
 
-    var written = 0;
+    // Match every participant to a row with the shared rule, then write each
+    // managed column in ONE setValues call (was one setValue per cell: ~7 calls
+    // per participant, slow enough on big tabs to time out mid-write).
+    var existingCount = Math.max(sheet.getLastRow() - 1, 0);
+    var matches = matchSheetRows_(readMatchRows_(sheet, managedCol), participants);
+
+    var targetRow = []; // 0-based data-row index per participant
+    var appended = 0;
     for (var i = 0; i < participants.length; i++) {
-      var p = participants[i];
-      var key = String(p.name || "").toLowerCase().replace(/^\s+|\s+$/g, "") + "_" +
-                String(p.email || "").toLowerCase().replace(/^\s+|\s+$/g, "");
-      var row = rowByKey[key];
-      if (row) {
-        for (var w = 0; w < WRITE_FIELDS.length; w++) {
-          sheet.getRange(row, managedCol[WRITE_FIELDS[w]]).setValue(fmt(WRITE_FIELDS[w], p));
+      if (matches[i] >= 0) targetRow.push(matches[i]);
+      else { targetRow.push(existingCount + appended); appended += 1; }
+    }
+    var totalRows = existingCount + appended;
+
+    if (totalRows > 0) {
+      for (var f2 = 0; f2 < ENSURE_FIELDS.length; f2++) {
+        var fld = ENSURE_FIELDS[f2];
+        var isWriteField = WRITE_FIELDS.indexOf(fld) !== -1;
+        if (!isWriteField) {
+          // name/email: existing rows are never touched, so write only the new rows.
+          if (appended === 0) continue;
+          var newVals = [];
+          for (var a2 = 0; a2 < appended; a2++) newVals.push([""]);
+          for (var j2 = 0; j2 < participants.length; j2++) {
+            if (targetRow[j2] >= existingCount) newVals[targetRow[j2] - existingCount][0] = fmt(fld, participants[j2]);
+          }
+          sheet.getRange(2 + existingCount, managedCol[fld], appended, 1).setValues(newVals);
+          continue;
         }
-      } else {
-        lastRow += 1;
-        row = lastRow;
-        for (var e = 0; e < ENSURE_FIELDS.length; e++) {
-          sheet.getRange(row, managedCol[ENSURE_FIELDS[e]]).setValue(fmt(ENSURE_FIELDS[e], p));
-        }
-        rowByKey[key] = row;
+        var colVals = existingCount > 0
+          ? sheet.getRange(2, managedCol[fld], existingCount, 1).getValues()
+          : [];
+        for (var pad = existingCount; pad < totalRows; pad++) colVals.push([""]);
+        for (var j = 0; j < participants.length; j++) colVals[targetRow[j]][0] = fmt(fld, participants[j]);
+        sheet.getRange(2, managedCol[fld], totalRows, 1).setValues(colVals);
       }
-      written += 1;
     }
 
-    return { success: true, rowsWritten: written, columnsAppended: columnsAppended };
+    return { success: true, rowsWritten: participants.length, rowsAppended: appended, columnsAppended: columnsAppended };
   } else if (mode === "read") {
     var lastRow = sheet.getLastRow();
     var lastCol = sheet.getLastColumn();
@@ -843,22 +973,23 @@ function updateCertIds(payload) {
     sheet.getRange(1, certCol).setValue("Certificate ID").setFontWeight("bold");
   }
 
-  var emailCol = sheet.getRange(2, cols.email, rowCount, 1).getValues();
+  cols.certificateId = certCol;
   var certIdCol = sheet.getRange(2, certCol, rowCount, 1).getValues();
 
-  var emailToCertId = {};
-  updates.forEach(function (upd) {
-    var email = (upd.email || "").toLowerCase().trim();
-    if (email) emailToCertId[email] = upd.certificateId;
-  });
+  // Shared matching rule (name+email first, unique-email fallback), and never
+  // overwrite a cell that already holds a DIFFERENT ID: that row belongs to
+  // someone else (e.g. a second registration sharing the same email). Unmatched
+  // entries are left for the full sync, which appends them as their own rows.
+  var matches = matchSheetRows_(readMatchRows_(sheet, cols), updates, { protectCertIds: true });
 
   var updated = 0;
-  for (var i = 0; i < rowCount; i++) {
-    var email = (emailCol[i][0] || "").toLowerCase().trim();
-    if (emailToCertId[email] !== undefined) { certIdCol[i][0] = emailToCertId[email]; updated++; }
+  for (var i = 0; i < updates.length; i++) {
+    if (matches[i] < 0) continue;
+    certIdCol[matches[i]][0] = updates[i].certificateId;
+    updated++;
   }
   sheet.getRange(2, certCol, rowCount, 1).setValues(certIdCol);
-  return { success: true, updated: updated };
+  return { success: true, updated: updated, unmatched: updates.length - updated };
 }
 
 // Find row by name+email on the header-resolved columns; write only the managed
@@ -880,18 +1011,8 @@ function upsertRow(payload) {
     if (!cols[ENSURE[f]]) { lc += 1; sheet.getRange(1, lc).setValue(LABELS[ENSURE[f]]).setFontWeight("bold"); cols[ENSURE[f]] = lc; }
   }
 
-  var name = (row.name || "").toLowerCase().trim();
-  var email = (row.email || "").toLowerCase().trim();
-  var lastRow = sheet.getLastRow();
-  var targetRow = -1;
-  if (lastRow > 1) {
-    var scan = sheet.getRange(2, 1, lastRow - 1, sheet.getLastColumn()).getValues();
-    for (var i = 0; i < scan.length; i++) {
-      var n = String(scan[i][cols.name - 1] || "").toLowerCase().trim();
-      var e = String(scan[i][cols.email - 1] || "").toLowerCase().trim();
-      if (n === name && e === email) { targetRow = i + 2; break; }
-    }
-  }
+  var hit = matchSheetRows_(readMatchRows_(sheet, cols), [row])[0];
+  var targetRow = hit >= 0 ? hit + 2 : -1;
 
   function put(field, val) { sheet.getRange(targetRow, cols[field]).setValue(val); }
   var WRITE = ["certificateId", "certificateUrl", "status", "issueDate", "emailSent", "driveLink", "createdAt"];

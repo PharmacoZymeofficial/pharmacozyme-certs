@@ -61,7 +61,20 @@ export async function POST(request: NextRequest) {
         participants: rows,
       });
 
-      return NextResponse.json({ success: true, mode: "firebaseToSheets", synced: result.rowsWritten });
+      // Apps Script reports failures as HTTP 200 + { error }; don't call that a success.
+      if (!result || result.error || result.success === false) {
+        return NextResponse.json(
+          { error: `Sheet write failed: ${result?.error || "unknown Apps Script error"}` },
+          { status: 502 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        mode: "firebaseToSheets",
+        synced: result.rowsWritten,
+        appended: result.rowsAppended ?? 0,
+      });
     } else if (mode === "sheetsToFirebase") {
       const result = await callAppsScript("syncData", { spreadsheetId, tabName, mode: "read" });
 
@@ -112,7 +125,7 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({ success: true, mode: "sheetsToFirebase", synced });
     } else if (mode === "updateCertIds") {
-      const updates = body.updates as Array<{ email: string; certificateId: string }>;
+      const updates = body.updates as Array<{ name?: string; email: string; certificateId: string }>;
       if (!updates || updates.length === 0) {
         return NextResponse.json({ success: true, updated: 0 });
       }

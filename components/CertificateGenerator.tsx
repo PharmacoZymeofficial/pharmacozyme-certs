@@ -960,11 +960,23 @@ export default function CertificateGenerator({ database, participants, onGenerat
       if (database.linkedSheet) {
         setCurrentGenerating("Syncing to sheet…");
         setGenerationProgress(92);
-        await fetch("/api/sheets/sync", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ databaseId: database.id, mode: "firebaseToSheets" }),
-        }).catch(err => console.error("Failed to sync to Sheets:", err));
+        // A failed sync used to be silent (only network errors were caught, not
+        // an HTTP 500), leaving the sheet without links while the app looked fine.
+        try {
+          const syncRes = await fetch("/api/sheets/sync", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ databaseId: database.id, mode: "firebaseToSheets" }),
+          });
+          if (!syncRes.ok) {
+            const detail = await syncRes.json().catch(() => ({}));
+            console.error("Sheet sync failed:", detail);
+            toast.warning("Certificates are saved, but the Google Sheet didn't update. Open the database and press Push to retry.");
+          }
+        } catch (err) {
+          console.error("Failed to sync to Sheets:", err);
+          toast.warning("Certificates are saved, but the Google Sheet didn't update. Open the database and press Push to retry.");
+        }
       }
 
       setGenerationProgress(100);
