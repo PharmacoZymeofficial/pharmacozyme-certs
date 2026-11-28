@@ -24,8 +24,8 @@ const TYPES = [
     name: "Certificate of Participation",
     how: "Attend at least 70% of the live classes, or finish every lesson if you study from recordings. Course students can earn one for each module and one for the whole course.",
   },
-  { code: "COE", name: "Certificate of Excellence", how: "For the top 10 on the quiz leaderboard among students who earned their participation certificate." },
-  { code: "MOP", name: "Master title", how: "For the top student of the batch: the best quiz score among students who earned their participation certificate." },
+  { code: "COE", name: "Certificate of Excellence", how: "For the top 10 on the batch's overall quiz ranking." },
+  { code: "MOP", name: "Master title", how: "For the top student: number 1 on the batch's overall quiz ranking." },
 ];
 
 const TRUST = [
