@@ -22,8 +22,13 @@ export async function PUT(request: NextRequest) {
   if (next.sender && !BREVO_SENDERS[next.sender]) return no("That sender email is not one of ours.");
   if (next.mode === "live" && !next.sender) return no("Choose the sender email before going live.");
 
+  // Slots that did not change are not checked again: a template deleted later must
+  // never stop an admin from switching this off. Going live checks them all.
+  const now = await getAutoSettings();
+  const goingLive = next.mode === "live" && now.mode !== "live";
   const templates = getAdminDb().collection("certificateTemplates");
   for (const [kind, id] of Object.entries(next.slots) as [AutoKind, string][]) {
+    if (!goingLive && now.slots[kind] === id) continue;
     const snap = await templates.doc(id).get();
     if (!snap.exists) return no(`${KIND_NAMES[kind]}: that template no longer exists.`);
     const missing = missingTemplateFields(kind, snap.data()?.positions);

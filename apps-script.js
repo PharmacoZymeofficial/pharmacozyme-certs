@@ -100,6 +100,9 @@ function doPost(e) {
       case "linkSheet":
         result = linkSheet(payload);
         break;
+      case "prepareAutoSheet":
+        result = prepareAutoSheet(payload);
+        break;
       case "syncData":
         result = syncData(payload);
         break;
@@ -239,6 +242,41 @@ function createNewSheet(payload) {
     spreadsheetUrl: spreadsheet.getUrl(),
     tabs: subDatabases || ["Participants"]
   };
+}
+
+/**
+ * Sheet for automatic certificates: one per course, one tab per certificate.
+ * Unlike createNewSheet it is never shared by link, because it holds students'
+ * emails. Only the listed Google accounts get in. Safe to run again.
+ */
+function prepareAutoSheet(payload) {
+  var spreadsheet = payload.spreadsheetId
+    ? SpreadsheetApp.openById(payload.spreadsheetId)
+    : SpreadsheetApp.create(payload.title);
+  // A new spreadsheet comes with one empty tab: use it for the first name.
+  var spare = payload.spreadsheetId ? null : spreadsheet.getSheets()[0];
+
+  (payload.tabs || []).forEach(function (tabName) {
+    if (spreadsheet.getSheetByName(tabName)) return;
+    var sheet = spare ? spare.setName(tabName) : spreadsheet.insertSheet(tabName);
+    spare = null;
+    addHeaders(sheet);
+  });
+
+  var owner = spreadsheet.getOwner();
+  var known = spreadsheet.getEditors().concat(owner ? [owner] : []).map(function (u) {
+    return u.getEmail().toLowerCase();
+  });
+  (payload.editors || []).forEach(function (email) {
+    if (known.indexOf(email.toLowerCase()) >= 0) return;
+    try {
+      spreadsheet.addEditor(email);
+    } catch (err) {
+      console.error("Could not add a Sheet editor:", err.message);
+    }
+  });
+
+  return { success: true, spreadsheetId: spreadsheet.getId() };
 }
 
 function linkSheet(payload) {
@@ -450,7 +488,7 @@ function readMatchRows_(sheet, cols) {
 // Serialise every sheet-writing action: they read a column, change it and write
 // it back, so two running at once could silently undo each other's writes.
 var SHEET_WRITE_ACTIONS_ = {
-  syncData: true, upsertRow: true, updateCertIds: true, clearCertIdsByEmail: true, deleteRows: true
+  prepareAutoSheet: true, syncData: true, upsertRow: true, updateCertIds: true, clearCertIdsByEmail: true, deleteRows: true
 };
 
 function syncData(payload) {

@@ -94,6 +94,11 @@ describe("the admin routes", () => {
     expect(h.fs.writes).toEqual([]);
   });
   it("refuses a template that is gone", async () => { expect((await put({ slots: { workshop: "gone" } })).status).toBe(400); });
+  it("can always be switched off, even when a chosen template was deleted", async () => {
+    h.fs.docs.set("certSettings/automatic", { mode: "live", sender: SENDER, slots: { workshop: "gone" } });
+    expect((await put({ mode: "off", sender: SENDER, slots: { workshop: "gone" } })).status).toBe(200);
+    expect(h.fs.docs.get("certSettings/automatic")!.mode).toBe("off");
+  });
   it("refuses to go live without a sender, or with one we do not own", async () => {
     expect((await put({ mode: "live", sender: "" })).status).toBe(400);
     expect((await put({ mode: "live", sender: "me@gmail.com" })).status).toBe(400);
