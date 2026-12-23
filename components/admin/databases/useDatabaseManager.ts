@@ -1266,7 +1266,9 @@ export function useDatabaseManager(category: "General" | "Official") {
       if (selectedDatabase?.linkedSheet) {
         const certIdUpdates = updates.map(u => {
           const p = participants.find(x => x.id === u.id);
-          return { email: p?.email || "", certificateId: finalIdById.get(u.id || "") || u.certificateId || "" };
+          // name is sent too: the sheet matches on name+email (email alone only
+          // when unique), so two people sharing an email can't overwrite each other.
+          return { name: p?.name || "", email: p?.email || "", certificateId: finalIdById.get(u.id || "") || u.certificateId || "" };
         }).filter(u => u.email);
 
         fetch("/api/sheets/sync", {
