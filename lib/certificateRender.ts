@@ -4,6 +4,7 @@ import QRCode from "qrcode";
 import { loadFontBytes } from "@/lib/fonts.server";
 import { buildCertificateUrl } from "@/lib/urls";
 import { lookupBoundValue } from "@/lib/sheetSchema";
+import { fitText } from "@/lib/fitText";
 
 export interface RenderCustomElement {
   id: string;
@@ -18,6 +19,8 @@ export interface RenderCustomElement {
   letterSpacing?: number;
   /** When set, the printed text comes from fieldValues[sourceField] instead of the literal `text`. */
   sourceField?: string;
+  /** Percent of the page width. Longer text shrinks, then wraps to two lines. */
+  maxWidth?: number;
 }
 
 export interface RenderPositions {
@@ -39,6 +42,32 @@ export interface RenderCertificateParams {
   qrLightColor?: string;
   /** Per-participant values for custom elements bound via sourceField (e.g. { Designation: "Volunteer" }). */
   fieldValues?: Record<string, string>;
+  /** PNG drawn inside positions.signature. */
+  signaturePng?: Uint8Array;
+  /**
+   * For certificates no person looks at before they go out: anything that would
+   * print wrong (missing detail, wrong font, text too long) throws RenderProblem.
+   */
+  strict?: boolean;
+  /** Bound details that may be empty in strict mode. */
+  optionalFields?: readonly string[];
+}
+
+/** Why a certificate was not made, in plain words. `retry`: worth trying again by itself. */
+export class RenderProblem extends Error {
+  constructor(message: string, readonly retry = false) {
+    super(message);
+    this.name = "RenderProblem";
+  }
+}
+
+/** Width a bound box gets in strict mode when the template sets none. */
+const DEFAULT_MAX_WIDTH = 90;
+
+function assertPrintable(font: PDFFont, text: string, what: string) {
+  const known = new Set(font.getCharacterSet());
+  const bad = [...text].filter((ch) => !known.has(ch.codePointAt(0)!));
+  if (bad.length > 0) throw new RenderProblem(`The template's font cannot print the ${what}.`);
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -137,7 +166,7 @@ function drawCenteredText(page: PDFPage, text: string, opts: {
 }
 
 export async function renderCertificatePdf(params: RenderCertificateParams): Promise<Uint8Array> {
-  const { templateBytes, positions, recipientName, certId, verificationUrl, qrDarkColor, qrLightColor, fieldValues } = params;
+  const { templateBytes, positions, recipientName, certId, verificationUrl, qrDarkColor, qrLightColor, fieldValues, signaturePng, strict = false, optionalFields = [] } = params;
 
   const pdfDoc = await PDFDocument.load(templateBytes);
   pdfDoc.registerFontkit(fontkit);
@@ -156,16 +185,24 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
   const customFontMap = new Map<string, Uint8Array | null>();
   uniqueCustomFonts.forEach((f, i) => customFontMap.set(f, customFontBytesArr[i] ?? null));
 
+  if (strict) {
+    const wanted = [[pos.namePos.font, nameFontBytes], [pos.certIdPos.font, certIdFontBytes], ...customFontMap] as [string | null, Uint8Array | null][];
+    const lost = wanted.find(([font, bytes]) => font && !bytes);
+    if (lost) throw new RenderProblem(`The font ${lost[0]} did not load.`, true);
+  }
+
   let nameFont: PDFFont, certIdFont: PDFFont;
   try {
     nameFont = nameFontBytes ? await pdfDoc.embedFont(nameFontBytes, { subset: true }) : await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   } catch (e) {
+    if (strict) throw new RenderProblem("The font for the name did not load.", true);
     console.error("[certificateRender] Name font embed failed:", e);
     nameFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
   }
   try {
     certIdFont = certIdFontBytes ? await pdfDoc.embedFont(certIdFontBytes, { subset: true }) : await pdfDoc.embedFont(StandardFonts.Helvetica);
   } catch (e) {
+    if (strict) throw new RenderProblem("The font for the certificate ID did not load.", true);
     console.error("[certificateRender] CertId font embed failed:", e);
     certIdFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
   }
@@ -184,6 +221,11 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       nameFontSize -= 1;
       nameTextWidth = nameFont.widthOfTextAtSize(recipientName, nameFontSize);
     }
+  }
+  if (strict) {
+    assertPrintable(nameFont, recipientName, "student's name");
+    assertPrintable(certIdFont, certId, "certificate ID");
+    if (nameTextWidth > maxNameWidth) throw new RenderProblem("The student's name is too long for the template.");
   }
   drawCenteredText(page, recipientName, {
     x: pos.namePos.x, y: pos.namePos.y, size: nameFontSize, font: nameFont, color: pos.namePos.color,
@@ -211,8 +253,26 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
     const qrImage = await pdfDoc.embedPng(qrImageBytes);
     page.drawImage(qrImage, { x: qrX, y: qrY, width: qrSize, height: qrSize });
   } catch (qrErr) {
+    if (strict) throw new RenderProblem("The QR code could not be made.", true);
     console.error("[certificateRender] QR error:", qrErr);
     page.drawRectangle({ x: qrX, y: qrY, width: qrSize, height: qrSize, borderColor: rgb(0, 0, 0), borderWidth: 1 });
+  }
+
+  // Signature
+  if (positions?.signature) {
+    if (signaturePng) {
+      const box = positions.signature;
+      const img = await pdfDoc.embedPng(signaturePng);
+      const fit = img.scaleToFit((width * box.width) / 100, (height * box.height) / 100);
+      page.drawImage(img, {
+        x: (width * box.x) / 100 - fit.width / 2,
+        y: height - (height * box.y) / 100 - fit.height / 2,
+        width: fit.width,
+        height: fit.height,
+      });
+    } else if (strict) {
+      throw new RenderProblem("The signature is missing.");
+    }
   }
 
   // Custom text elements — either literal static text, or bound to a per-participant field
@@ -223,15 +283,46 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       try {
         font = fontBytes ? await pdfDoc.embedFont(fontBytes, { subset: true }) : await pdfDoc.embedFont(StandardFonts.Helvetica);
       } catch {
+        if (strict) throw new RenderProblem(`The font ${cel.font} did not load.`, true);
         font = await pdfDoc.embedFont(StandardFonts.Helvetica);
       }
       const text = cel.sourceField ? lookupBoundValue(fieldValues, cel.sourceField) : cel.text;
-      if (!text) continue; // nothing to draw — don't print an empty box for a missing bound value
-      drawCenteredText(page, text, {
-        x: cel.px, y: cel.py, size: cel.size || 18, font, color: cel.rgbColor,
-        letterSpacing: cel.letterSpacing, bg: cel.bg, bgPadding: cel.bgPadding,
+      const what = cel.sourceField?.trim() || cel.text;
+      if (!text) {
+        const optional = optionalFields.some((f) => f.toLowerCase() === cel.sourceField?.trim().toLowerCase());
+        if (strict && cel.sourceField && !optional) throw new RenderProblem(`"${what}" is missing.`);
+        continue; // nothing to draw — don't print an empty box for a missing bound value
+      }
+      if (strict) assertPrintable(font, text, `"${what}"`);
+
+      const size = cel.size || 18;
+      const spacing = cel.letterSpacing || 0;
+      let maxWidth = cel.maxWidth;
+      if (strict && cel.sourceField) {
+        // Text is centred on x, so a box near an edge has less room than its width says.
+        const room = 2 * Math.min(cel.x, 100 - cel.x);
+        maxWidth = Math.min(maxWidth ?? DEFAULT_MAX_WIDTH, room);
+      }
+      let fitted: { lines: string[]; size: number } | null = { lines: [text], size };
+      if (maxWidth !== undefined) {
+        fitted = fitText(text, (line, at) => font.widthOfTextAtSize(line, at) + spacing * Math.max(0, line.length - 1), {
+          maxWidth: (width * maxWidth) / 100, size,
+        });
+        if (!fitted) {
+          if (strict) throw new RenderProblem(`"${what}" is too long for its place on the template.`);
+          fitted = { lines: [text], size };
+        }
+      }
+      const { lines, size: at } = fitted;
+      lines.forEach((line, i) => {
+        drawCenteredText(page, line, {
+          x: cel.px, y: lines.length === 2 ? cel.py + at * (i === 0 ? 0.6 : -0.6) : cel.py, size: at, font, color: cel.rgbColor,
+          letterSpacing: spacing, bg: cel.bg, bgPadding: cel.bgPadding,
+        });
       });
-    } catch { /* skip broken custom element */ }
+    } catch (e) {
+      if (strict) throw e; // otherwise skip a broken custom element
+    }
   }
 
   return pdfDoc.save();
