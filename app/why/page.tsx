@@ -21,7 +21,7 @@ const RECOGNITION = [
 const TYPES = [
   {
     code: "COP",
-    name: "Certificate of Participation",
+    name: "Certificate of Completion",
     how: "Attend at least 70% of the live classes, or finish every lesson if you study from recordings. Course students can earn one for each module and one for the whole course.",
   },
   { code: "COE", name: "Certificate of Excellence", how: "For the top 10 on the batch's overall quiz ranking." },
@@ -46,7 +46,7 @@ const FAQ = [
   { q: "Can an employer check it?", a: "Yes. They scan the QR code or type the certificate ID on this site and see the record straight away." },
   {
     q: "Which certificate will I get?",
-    a: "Everyone who takes part properly earns a Certificate of Participation. The best quiz scores also earn a Certificate of Excellence, and the top student earns the Master title.",
+    a: "Everyone who completes the program earns a Certificate of Completion. The best quiz scores also earn a Certificate of Excellence, and the top student earns the Master title.",
   },
   {
     q: "How do I earn it?",

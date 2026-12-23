@@ -15,6 +15,8 @@ export interface Database {
   sheetTabName?: string;
   driveFolderId?: string;
   driveFolderUrl?: string;
+  /** Set on lists made for automatic certificates (lib/auto/kinds.ts). */
+  autoKind?: string;
   /** Google Drive file id of the database's 16:9 cover image, if one was uploaded. */
   coverImageId?: string;
   /** ISO timestamp of the last cover write — used to cache-bust the serving proxy. */
@@ -40,6 +42,12 @@ export interface Participant {
   // via CustomElement.sourceField so certificates can print per-participant values
   // beyond name/certId.
   customFields?: Record<string, string>;
+  /** Details of an automatic certificate. Kept apart: a Sheet sync replaces customFields. */
+  autoFields?: Record<string, string>;
+  /** Who signs it (certSigners id). */
+  signerId?: string;
+  /** Made by lib/auto, not by an admin. */
+  auto?: boolean;
 }
 
 export interface Certificate {

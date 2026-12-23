@@ -21,7 +21,8 @@ async function loadFontBytesViaProxy(fontName: string): Promise<Uint8Array | nul
 import { useToast } from "@/components/Toast";
 import { sfx } from "@/lib/sfx";
 import { classifyParticipant, deriveGenerationSummary, scopeToOriginalParticipants } from "@/lib/generationState";
-import { lookupBoundValue } from "@/lib/sheetSchema";
+import { boundValues, lookupBoundValue } from "@/lib/sheetSchema";
+import { fixedTemplateFor } from "@/lib/auto/kinds";
 import { splitByCategory, normalizeCategory } from "@/lib/templatePicker";
 import type { GenerationJob } from "@/lib/types";
 
@@ -455,6 +456,7 @@ interface CertificateTemplate {
     certId: { x: number; y: number; size?: number; color?: string; font?: string };
     qr: { x: number; y: number; size: number; darkColor?: string; lightColor?: string; transparentBg?: boolean };
     customElements?: Array<{ id: string; label: string; text: string; sourceField?: string }>;
+    signature?: { x: number; y: number; width: number; height: number };
   };
 }
 
@@ -491,7 +493,11 @@ export default function CertificateGenerator({ database, participants, onGenerat
   useEffect(() => {
     const fetchTemplates = async () => {
       try {
-        const response = await fetch("/api/templates");
+        // The template chosen beforehand on the Automatic page, if there is one.
+        const [response, settings] = await Promise.all([
+          fetch("/api/templates"),
+          fetch("/api/admin/auto/settings").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
           console.error("Templates API error:", response.status, errorData);
@@ -501,6 +507,11 @@ export default function CertificateGenerator({ database, participants, onGenerat
         const data = await response.json();
         if (data.templates) {
           setUploadedTemplates(data.templates);
+          const fixed = settings && fixedTemplateFor(settings.settings, { autoKind: database.autoKind, subCategory: database.subCategory });
+          if (fixed && data.templates.some((t: CertificateTemplate) => t.id === fixed)) {
+            // Only when nothing was picked while loading.
+            setSelectedTemplate((now) => (now === "standard" ? fixed : now));
+          }
         }
       } catch (err) {
         console.error("Error fetching templates:", err);
@@ -509,7 +520,7 @@ export default function CertificateGenerator({ database, participants, onGenerat
       }
     };
     fetchTemplates();
-  }, []);
+  }, [database.autoKind, database.subCategory]);
 
   const startGeneration = async () => {
     setIsGenerating(true);
@@ -669,13 +680,18 @@ export default function CertificateGenerator({ database, participants, onGenerat
         const missingByField = new Map<string, number>();
         for (const p of runList) {
           for (const field of boundFields) {
-            if (!lookupBoundValue(p.customFields, field)) missingByField.set(field, (missingByField.get(field) || 0) + 1);
+            if (!lookupBoundValue(boundValues(p), field)) missingByField.set(field, (missingByField.get(field) || 0) + 1);
           }
         }
         if (missingByField.size > 0) {
           const summary = [...missingByField.entries()].map(([f, n]) => `${f} (${n})`).join(", ");
           toast.warning(`Some participants are missing values for bound field(s): ${summary}. Those will print blank.`);
         }
+      }
+
+      const unsigned = templateData?.positions?.signature ? runList.filter((p) => !p.signerId).length : 0;
+      if (unsigned > 0) {
+        toast.warning(`This template has a signature box, but ${unsigned} certificate(s) have no mentor linked. The box will stay empty.`);
       }
 
       // Pre-assign cert IDs sequentially (serial numbers must be deterministic before parallelizing)
@@ -721,7 +737,8 @@ export default function CertificateGenerator({ database, participants, onGenerat
                       verificationUrl,
                       qrDarkColor: qrDark,
                       qrLightColor: qrLight,
-                      fieldValues: participant.customFields || {},
+                      fieldValues: boundValues(participant),
+                      signerId: participant.signerId,
                     }),
                   });
                   if (renderRes.ok) return new Uint8Array(await renderRes.arrayBuffer());

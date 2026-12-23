@@ -130,6 +130,11 @@ export function buildHeaderMap(headerRow: unknown[]): {
   return { managed, custom };
 }
 
+/** Everything a template box can print for one participant: Sheet columns plus automatic details. */
+export function boundValues(p: { customFields?: Record<string, string>; autoFields?: Record<string, string> }): Record<string, string> {
+  return { ...p.customFields, ...p.autoFields };
+}
+
 /**
  * Case-insensitive, trim-tolerant lookup of a bound custom-field value.
  * Used by the certificate renderer and the pre-generation "missing values"

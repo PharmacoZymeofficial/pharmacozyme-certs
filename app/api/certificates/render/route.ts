@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { renderCertificatePdf } from "@/lib/certificateRender";
+import { getSigner } from "@/lib/auto/signers";
+import { isSafeId } from "@/lib/auto/types";
 
 export async function POST(request: NextRequest) {
   const guard = await requireAdmin(request);
@@ -9,7 +11,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await request.json();
-    const { templateId, recipientName, certId, verificationUrl, qrDarkColor, qrLightColor, fieldValues } = body;
+    const { templateId, recipientName, certId, verificationUrl, qrDarkColor, qrLightColor, fieldValues, signerId } = body;
 
     if (!templateId || !recipientName || !certId) {
       return NextResponse.json({ error: "templateId, recipientName, certId required" }, { status: 400 });
@@ -28,6 +30,8 @@ export async function POST(request: NextRequest) {
       templatePdf.byteOffset + templatePdf.byteLength
     );
 
+    const signer = isSafeId(signerId) ? await getSigner(signerId) : null;
+
     const pdfBytes = await renderCertificatePdf({
       templateBytes,
       positions: templateData.positions,
@@ -37,6 +41,7 @@ export async function POST(request: NextRequest) {
       qrDarkColor,
       qrLightColor,
       fieldValues,
+      signaturePng: signer?.png ?? undefined,
     });
 
     return new NextResponse(Buffer.from(pdfBytes), {

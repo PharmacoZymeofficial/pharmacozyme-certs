@@ -34,6 +34,15 @@ const REQUIRED: Record<AutoKind, AutoField[]> = {
   master: ["Master Title", "Signer Name"],
 };
 
+/** The template chosen beforehand for a program: by its kind, else by its type. */
+export function fixedTemplateFor(
+  s: { slots: Partial<Record<AutoKind, string>>; bySubCategory: Record<string, string> },
+  program: { autoKind?: string; subCategory?: string }
+): string | null {
+  if (isAutoKind(program.autoKind)) return s.slots[program.autoKind] ?? null;
+  return s.bySubCategory[program.subCategory ?? ""] ?? null;
+}
+
 /** Details this kind may leave empty without stopping the certificate. */
 export const optionalFields = (kind: AutoKind): AutoField[] => AUTO_FIELDS.filter((f) => !REQUIRED[kind].includes(f));
 

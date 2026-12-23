@@ -5,14 +5,14 @@
  */
 export interface ProgramLabel {
   title: string;
-  /** e.g. ["Certificate of Participation", "Module 3", "Batch 1"] */
+  /** e.g. ["Certificate of Completion", "Module 3", "Batch 1"] */
   facts: string[];
   /** The staff code, when it says something the title doesn't. */
   code: string;
 }
 
 const TYPES: [RegExp, string][] = [
-  [/\bCOP\b/i, "Certificate of Participation"],
+  [/\bCOP\b/i, "Certificate of Completion"],
   [/\bCOE\b/i, "Certificate of Excellence"],
   [/\bCOA\b/i, "Certificate of Appreciation"],
   [/\bMOP\b|\bmaster of\b/i, "Master title"],
