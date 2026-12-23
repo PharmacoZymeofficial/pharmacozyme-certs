@@ -3,135 +3,11 @@ import { getAdminDb } from "@/lib/firebase.admin";
 import { FieldValue } from "firebase-admin/firestore";
 import { logActivity } from "@/lib/activity";
 import { sessionFromCookieHeader } from "@/lib/session";
-// Brevo REST API — separate API keys per Brevo account
-const BREVO_SENDERS: Record<string, { name: string; apiKey: string | undefined; statsKey: string }> = {
-  "info@pharmacozyme.com": {
-    name: "PharmacoZyme Official",
-    apiKey: process.env.BREVO_API_KEY_PHARMACOZYME,
-    statsKey: "brevo_pharmacozyme",
-  },
-  "info@pzacademy.pharmacozyme.com": {
-    name: "PZ Academy",
-    apiKey: process.env.BREVO_API_KEY_ACADEMY,
-    statsKey: "brevo_pzacademy",
-  },
-};
-
-async function sendViaBrevoApi({
-  apiKey, senderName, senderEmail, toEmail, toName, subject, html, attachmentBase64, attachmentName,
-}: {
-  apiKey: string; senderName: string; senderEmail: string;
-  toEmail: string; toName?: string; subject: string; html: string;
-  attachmentBase64?: string; attachmentName?: string;
-}) {
-  const body: Record<string, unknown> = {
-    sender: { name: senderName, email: senderEmail },
-    to: [{ email: toEmail, ...(toName ? { name: toName } : {}) }],
-    subject,
-    htmlContent: html,
-    trackClicks: false,
-    trackOpens: false,
-    headers: {
-      "List-Unsubscribe": "<mailto:pharmacozymeofficial@gmail.com?subject=Unsubscribe>",
-      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-      "Precedence": "bulk",
-      "X-Auto-Response-Suppress": "OOF, DR, RN, NRN, AutoReply",
-    },
-  };
-  if (attachmentBase64 && attachmentName) {
-    body.attachment = [{ content: attachmentBase64, name: attachmentName }];
-  }
-  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "api-key": apiKey, "Content-Type": "application/json", "accept": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: res.statusText }));
-    throw new Error(`Brevo API ${res.status}: ${(err as any).message || JSON.stringify(err)}`);
-  }
-  return res.json();
-}
+import { BREVO_SENDERS, VERIFY_URL, buildEmailHtml, escapeHtml, fillPlaceholders, sendViaBrevoApi } from "@/lib/emailSend";
 
 function isQuotaError(err: any): boolean {
   const msg = (err?.message || "").toLowerCase();
   return msg.includes("quota") || msg.includes("daily") || msg.includes("rate_limit") || msg.includes("too_many") || msg.includes("429");
-}
-
-const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://cert.pharmacozyme.com";
-const VERIFY_URL = process.env.NEXT_PUBLIC_VERIFY_URL || `${BASE_URL}/verify`;
-
-function buildEmailHtml({ name, certificateId, emailMessage, driveLink, pdfBase64, email, orgName }: {
-  name: string; certificateId: string; emailMessage: string;
-  driveLink?: string; pdfBase64?: string; email: string; orgName: string;
-}) {
-  return `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-</head>
-<body style="margin: 0; padding: 0; background-color: #f4f7f5; font-family: Arial, sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f4f7f5; padding: 30px 10px;">
-    <tr>
-      <td align="center">
-        <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 480px; background-color: #ffffff; border-radius: 8px; border: 1px solid #d1e7d8;">
-          <!-- Header -->
-          <tr>
-            <td style="background-color: #1b4332; padding: 24px 32px; border-radius: 8px 8px 0 0; text-align: center;">
-              <p style="margin: 0; color: #ffffff; font-size: 18px; font-weight: bold; letter-spacing: 0.5px;">${orgName}</p>
-              <p style="margin: 6px 0 0; color: #95d5b2; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase;">Certificate of Achievement</p>
-            </td>
-          </tr>
-          <!-- Body -->
-          <tr>
-            <td style="padding: 32px;">
-              <p style="margin: 0 0 16px; color: #1b4332; font-size: 15px;">Dear <strong>${name || "Participant"}</strong>,</p>
-              <p style="margin: 0 0 20px; color: #555555; font-size: 14px; line-height: 1.6;">
-                Congratulations! Your certificate has been issued. Please find the details below.
-              </p>
-              <!-- Cert ID box -->
-              <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f0fdf4; border: 1px solid #95d5b2; border-radius: 6px; margin-bottom: 20px;">
-                <tr>
-                  <td style="padding: 16px 20px;">
-                    <p style="margin: 0; color: #6b7280; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;">Certificate ID</p>
-                    <p style="margin: 6px 0 0; color: #1b4332; font-size: 18px; font-weight: bold; font-family: monospace;">${certificateId || "N/A"}</p>
-                  </td>
-                </tr>
-              </table>
-              ${driveLink && !pdfBase64 ? `
-              <!-- Primary: Download PDF -->
-              <p style="margin: 0 0 8px; color: #1b4332; font-size: 14px; font-weight: bold;">Download your certificate:</p>
-              <p style="margin: 0 0 20px; font-size: 14px;">
-                <a href="${driveLink}" style="color: #1b4332; font-weight: bold; text-decoration: underline;">Download Certificate PDF</a>
-              </p>
-              ` : pdfBase64 ? `
-              <p style="margin: 0 0 20px; color: #555555; font-size: 14px;">Your certificate PDF is attached to this email.</p>
-              ` : ""}
-              <!-- Verify link -->
-              <p style="margin: 0 0 4px; color: #6b7280; font-size: 12px;">Verify your certificate online:</p>
-              <p style="margin: 0; font-size: 12px;">
-                <a href="${VERIFY_URL}?certId=${certificateId}" style="color: #2d6a4f;">${VERIFY_URL}?certId=${certificateId}</a>
-              </p>
-              ${emailMessage ? `
-              <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 20px 0;">
-              <p style="margin: 0; color: #555555; font-size: 13px; line-height: 1.6;">${emailMessage.replace(/\n/g, "<br>")}</p>
-              ` : ""}
-            </td>
-          </tr>
-          <!-- Footer -->
-          <tr>
-            <td style="background-color: #f0fdf4; padding: 16px 32px; border-radius: 0 0 8px 8px; text-align: center; border-top: 1px solid #d1e7d8;">
-              <p style="margin: 0; color: #6b7280; font-size: 11px;">PharmacoZyme Certificate System &bull; Sent to: ${email}</p>
-              <p style="margin: 6px 0 0; color: #9ca3af; font-size: 10px;">If you did not expect this email, please ignore it.</p>
-            </td>
-          </tr>
-        </table>
-      </td>
-    </tr>
-  </table>
-</body>
-</html>`;
 }
 
 export async function POST(request: NextRequest) {
@@ -178,10 +54,7 @@ export async function POST(request: NextRequest) {
 
       for (const recipient of validRecipients) {
         const { email, name, certificateId, pdfBase64, driveLink } = recipient;
-        const emailMessage = (message || "")
-          .replace(/\[Name\]/g, name || "")
-          .replace(/\[CertificateID\]/g, certificateId || "")
-          .replace(/\[VerificationLink\]/g, VERIFY_URL + "?certId=" + certificateId);
+        const emailMessage = fillPlaceholders(message, { name, certificateId });
 
         try {
           await sendViaBrevoApi({
@@ -286,10 +159,7 @@ export async function POST(request: NextRequest) {
         const { email, name, certificateId, pdfBase64, driveLink } = recipient;
 
         // Replace placeholders in message
-        const emailMessage = message
-          .replace(/\[Name\]/g, name || "")
-          .replace(/\[CertificateID\]/g, certificateId || "")
-          .replace(/\[VerificationLink\]/g, VERIFY_URL + "?certId=" + certificateId);
+        const emailMessage = fillPlaceholders(message, { name, certificateId });
 
         // Build attachments if PDF provided
         const attachments = pdfBase64 ? [{
@@ -329,7 +199,7 @@ export async function POST(request: NextRequest) {
             to: recipient.email,
             subject: subject || "Your Certificate from PharmacoZyme",
             attachments: recipient.pdfBase64 ? [{ filename: `Certificate_${recipient.certificateId}.pdf`, content: recipient.pdfBase64 }] : [],
-            html: `<p>Dear <strong>${recipient.name || "Participant"}</strong>,</p><p>Your PharmacoZyme certificate is ready.</p><p>Certificate ID: <strong>${recipient.certificateId}</strong></p>${recipient.driveLink ? `<p><a href="${recipient.driveLink}">Download Certificate PDF</a></p>` : ""}<p><a href="${VERIFY_URL}?certId=${encodeURIComponent(recipient.certificateId)}">Verify Certificate</a></p>`,
+            html: `<p>Dear <strong>${escapeHtml(recipient.name || "Participant")}</strong>,</p><p>Your PharmacoZyme certificate is ready.</p><p>Certificate ID: <strong>${escapeHtml(recipient.certificateId || "")}</strong></p>${recipient.driveLink ? `<p><a href="${escapeHtml(recipient.driveLink)}">Download Certificate PDF</a></p>` : ""}<p><a href="${VERIFY_URL}?certId=${encodeURIComponent(recipient.certificateId)}">Verify Certificate</a></p>`,
           });
           if (retry.error) throw new Error(retry.error.message);
           results.push({ email: recipient.email, success: true, id: retry.data?.id, retried: true });
