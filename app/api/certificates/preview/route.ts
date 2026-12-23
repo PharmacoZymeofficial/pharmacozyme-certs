@@ -41,7 +41,8 @@ export async function GET(request: NextRequest) {
         "Content-Type": type,
         "X-Content-Type-Options": "nosniff",
         // The page adds the Drive file to the address, so a remade certificate gets a new picture.
-        "Cache-Control": "public, max-age=3600, s-maxage=86400",
+        // Never in a shared cache: a revoked or deleted certificate must stop showing.
+        "Cache-Control": "private, max-age=300",
       },
     });
   } catch (e) {

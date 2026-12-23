@@ -41,3 +41,11 @@ describe("no false or unsafe claims", () => {
       expect(read(f)).not.toMatch(/blockchain|href="#"/i);
     });
 });
+
+describe("certificate picture", () => {
+  it("is never kept in a shared cache, so a revoked certificate stops showing", () => {
+    const src = read("app/api/certificates/preview/route.ts");
+    expect(src).toContain('"private, max-age=300"');
+    expect(src).not.toMatch(/s-maxage|"public,/);
+  });
+});
