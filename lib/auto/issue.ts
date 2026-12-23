@@ -89,13 +89,15 @@ export async function issueCertificate(r: IssueRequest, deps: IssueDeps): Promis
   try {
     if (claim.deleted) {
       const finished = rec.sheetDone && rec.emailState === "sent";
-      return finished ? result("done", "", rec) : result("needs_you", "This certificate was deleted by an admin.", rec);
+      return finished ? result("done", "", rec) : result("needs_you", "An admin deleted or changed this certificate.", rec);
     }
     // The email goes to the saved address, which can differ from the one just checked.
     if (!emailAllowed(settings, rec.request.email)) return result("refused", notAllowed, rec);
 
-    // An earlier call died between "sending" and the answer.
-    if (rec.emailState === "sending") await save({ emailState: "unsure" });
+    // An earlier call died between "sending" and the answer. Even a "send again"
+    // stops here once: it may be the very request that died.
+    const interrupted = rec.emailState === "sending";
+    if (interrupted) await save({ emailState: "unsure" });
 
     let pdf: Uint8Array | null = null;
     const getPdf = async () => (pdf ??= await deps.render(rec, rec.templateId || slot));
@@ -112,7 +114,7 @@ export async function issueCertificate(r: IssueRequest, deps: IssueDeps): Promis
     }
 
     let emailDetail = "";
-    if (rec.emailState !== "sent" && (rec.emailState !== "unsure" || r.allowResend)) {
+    if (rec.emailState !== "sent" && (rec.emailState !== "unsure" || (r.allowResend && !interrupted))) {
       const bytes = await getPdf();
       await save({ emailState: "sending" });
       const sent = await deps.sendEmail(rec, bytes, settings.sender).catch((e) => {

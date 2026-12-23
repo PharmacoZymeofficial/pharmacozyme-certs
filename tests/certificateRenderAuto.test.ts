@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFPage } from "pdf-lib";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import path from "node:path";
@@ -119,6 +119,44 @@ describe("text near the edge of the page", () => {
     const nearEdge = positions({ customElements: [field("Program Title", { x: 5 })] });
     const e = await problem({ positions: nearEdge, fieldValues: { "Program Title": "Pharmacovigilance and drug safety masterclass" } });
     expect(e.message).toContain("Program Title");
+  });
+});
+
+/** Left and right edge, in points, of everything drawn on the 842 pt page. */
+async function edges(over: Record<string, unknown>) {
+  const spy = vi.spyOn(PDFPage.prototype, "drawText");
+  await render(over);
+  const spans = spy.mock.calls.map(([text, o]) => [o!.x!, o!.x! + o!.font!.widthOfTextAtSize(text, o!.size!)]);
+  spy.mockRestore();
+  return { left: Math.min(...spans.map((s) => s[0])), right: Math.max(...spans.map((s) => s[1])), spans };
+}
+
+describe("a long name", () => {
+  const recipientName = "Muhammad Abdullah Rehman Khan Yousafzai";
+  const name = { x: 50, y: 40, size: 48, font: "Lato" };
+  it.each([
+    ["left of the middle", { x: 35 }], ["right of the middle", { x: 68 }], ["with letter spacing", { letterSpacing: 8 }],
+  ])("stays on the page, %s", async (_, extra) => {
+    for (const strict of [true, false]) {
+      const e = await edges({ strict, recipientName, positions: positions({ name: { ...name, ...extra } }) });
+      expect(e.left).toBeGreaterThanOrEqual(0);
+      expect(e.right).toBeLessThanOrEqual(842);
+    }
+  });
+  it("stops when there is no room for it", async () => {
+    expect((await problem({ recipientName, positions: positions({ name: { ...name, x: 6 } }) })).message).toMatch(/name/i);
+  });
+});
+
+describe("remaking by hand", () => {
+  it("puts a fitted title exactly where the automatic one was", async () => {
+    const over = {
+      positions: positions({ customElements: [field("Program Title", { x: 30, maxWidth: 70, size: 24 })] }),
+      fieldValues: { "Program Title": "Clinical Pharmacy and Patient Care: From Prescription to Practice" },
+    };
+    const auto = await edges({ ...over, strict: true });
+    expect((await edges({ ...over, strict: false })).spans).toEqual(auto.spans);
+    expect(auto.left).toBeGreaterThanOrEqual(0);
   });
 });
 

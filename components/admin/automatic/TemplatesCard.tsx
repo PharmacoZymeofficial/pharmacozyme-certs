@@ -17,16 +17,9 @@ const BY_HAND = ["MED-Q", "Ambassadors", "Affiliates", "Mentors", "Central Team"
 export default function TemplatesCard({ settings, templates, canEdit, saving, save }: {
   settings: AutoSettings; templates: TemplateOption[]; canEdit: boolean; saving: boolean; save: SaveSettings;
 }) {
-  const choose = (kind: AutoKind, id: string) => {
-    const slots = { ...settings.slots };
-    if (id) slots[kind] = id; else delete slots[kind];
-    return save({ slots });
-  };
-  const chooseByHand = (sub: string, id: string) => {
-    const bySubCategory = { ...settings.bySubCategory };
-    if (id) bySubCategory[sub] = id; else delete bySubCategory[sub];
-    return save({ bySubCategory });
-  };
+  // One entry at a time; "" clears it.
+  const choose = (kind: AutoKind, id: string) => save({ slots: { [kind]: id } });
+  const chooseByHand = (sub: string, id: string) => save({ bySubCategory: { [sub]: id } });
 
   return (
     <section className={cardClass}>

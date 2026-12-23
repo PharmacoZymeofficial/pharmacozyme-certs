@@ -35,6 +35,13 @@ export default function AutomaticPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
+  // Coming back to this tab shows what is true now, such as a switch to Off made elsewhere.
+  useEffect(() => {
+    const refresh = () => { void load(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [load]);
+
   const save: SaveSettings = async (patch) => {
     if (!data) return false;
     setSaving(true);
@@ -42,7 +49,7 @@ export default function AutomaticPage() {
       const res = await fetch("/api/admin/auto/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...data.settings, ...patch }),
+        body: JSON.stringify(patch), // only the change: this page may be showing old settings
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {

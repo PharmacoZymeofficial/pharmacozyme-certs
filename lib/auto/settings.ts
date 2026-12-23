@@ -39,6 +39,16 @@ export function readSettings(raw: unknown): AutoSettings {
   };
 }
 
+/**
+ * Applies one change. Only what is in it is touched, so a page left open with
+ * old settings cannot undo newer ones, above all not switch the mode back on.
+ * For slots and bySubCategory that goes per entry; "" clears one.
+ */
+export function mergeSettings(now: AutoSettings, patch: Record<string, unknown>): AutoSettings {
+  const map = (key: "slots" | "bySubCategory") => ({ ...now[key], ...(patch[key] && typeof patch[key] === "object" ? patch[key] : {}) });
+  return readSettings({ ...now, ...patch, slots: map("slots"), bySubCategory: map("bySubCategory") });
+}
+
 export async function getAutoSettings(): Promise<AutoSettings> {
   return readSettings((await getAdminDb().collection(SETTINGS_PATH[0]).doc(SETTINGS_PATH[1]).get()).data());
 }

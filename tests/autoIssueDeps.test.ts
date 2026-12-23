@@ -7,7 +7,7 @@ const h = vi.hoisted(() => ({
   script: null as unknown as Fn, changed: [] as string[], mails: [] as Record<string, unknown>[], outcome: "sent", drawn: [] as Record<string, unknown>[],
 }));
 vi.mock("@/lib/firebase.admin", () => ({ getAdminDb: () => h.fs.db }));
-vi.mock("@/lib/appsScript", () => ({ callAppsScript: (...a: never[]) => h.script(...a) }));
+vi.mock("@/lib/appsScript", () => ({ appsScriptConfigured: () => true, callAppsScript: (...a: never[]) => h.script(...a) }));
 vi.mock("@/lib/nameIndex", () => ({ namesChanged: (id: string) => { h.changed.push(id); } }));
 vi.mock("@/lib/templateBytes", () => ({ fetchTemplatePdf: async () => Buffer.from("%PDF-template") }));
 vi.mock("@/lib/certificateRender", async (real) => ({
@@ -22,6 +22,8 @@ vi.mock("@/lib/emailSend", async (real) => ({
 import { createIssueDeps } from "@/lib/auto/issueDeps";
 import { issueKey, type IssueRequest } from "@/lib/auto/types";
 import { signBridge } from "@/lib/auto/bridgeAuth";
+import { issueCertificate } from "@/lib/auto/issue";
+import { deleteCertificateCascade } from "@/lib/certCascade";
 import * as issueRoute from "@/app/api/auto/issue/route";
 import * as sampleRoute from "@/app/api/auto/sample/route";
 
@@ -119,6 +121,29 @@ describe("claim", () => {
   });
 });
 
+describe("what an admin did meanwhile", () => {
+  const run = () => issueCertificate(r, deps());
+  it("a certificate deleted on the Certificates page is not emailed", async () => {
+    h.outcome = "limit";
+    expect((await run()).status).toBe("retry");
+    await deleteCertificateCascade({ certDocId: KEY });
+    expect(doc(PART)).toMatchObject({ status: "pending", certificateId: "" }); // the participant stays
+    h.outcome = "sent"; h.mails = [];
+    expect((await run()).status).toBe("needs_you");
+    expect(h.mails).toEqual([]);
+    expect(doc(PART).emailSent).toBe(false);
+  });
+  it("a student already emailed by hand is not emailed again", async () => {
+    h.outcome = "limit";
+    await run();
+    doc(PART).emailSent = true; // the admin's own send, or "Mark as Emailed"
+    h.outcome = "sent"; h.mails = [];
+    expect(await run()).toMatchObject({ status: "done", steps: { email: "sent", sheet: true } });
+    expect(h.mails).toEqual([]);
+    expect(h.script).toHaveBeenLastCalledWith("upsertRow", expect.objectContaining({ row: expect.objectContaining({ emailSent: true }) }));
+  });
+});
+
 describe("signer", () => {
   it("does not let a removed mentor sign new certificates", async () => {
     expect(await deps().signer("gone")).toBeNull();
@@ -155,7 +180,7 @@ describe("Drive and Sheet", () => {
     const rec = { ...(await claimed()), driveLink: "https://d/1", emailState: "sent" as const };
     await deps().writeSheet(rec);
     expect(h.script).toHaveBeenCalledWith("upsertRow", {
-      spreadsheetId: "sheet1", tabName: "Module 1",
+      spreadsheetId: "sheet1", tabName: "Module 1", matchBy: "certificateId",
       row: expect.objectContaining({ name: "Ayesha <b>Khan", email: "ayesha@example.com", certificateId: rec.certId, status: "generated", emailSent: true, driveLink: "https://d/1" }),
     });
   });

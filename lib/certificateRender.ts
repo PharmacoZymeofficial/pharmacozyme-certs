@@ -212,14 +212,17 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
   const nameWordCount = recipientName.trim().split(/\s+/).length;
   const wordCountFactor = nameWordCount <= 2 ? 1.0 : nameWordCount === 3 ? 0.82 : 0.70;
   let nameFontSize = Math.max(8, Math.floor(pos.namePos.size * wordCountFactor));
-  const maxNameWidth = width - 2 * nameMargin;
-  let nameTextWidth = nameFont.widthOfTextAtSize(recipientName, nameFontSize);
+  // The name is centred on x, so near an edge there is less room than the page is wide.
+  const maxNameWidth = 2 * (Math.min(pos.namePos.x, width - pos.namePos.x) - nameMargin);
+  const nameSpacing = pos.namePos.letterSpacing * Math.max(0, recipientName.length - 1);
+  const nameWidthAt = (size: number) => nameFont.widthOfTextAtSize(recipientName, size) + nameSpacing;
+  let nameTextWidth = nameWidthAt(nameFontSize);
   if (nameTextWidth > maxNameWidth) {
     nameFontSize = Math.max(8, Math.floor(nameFontSize * (maxNameWidth / nameTextWidth)));
-    nameTextWidth = nameFont.widthOfTextAtSize(recipientName, nameFontSize);
+    nameTextWidth = nameWidthAt(nameFontSize);
     while (nameTextWidth > maxNameWidth && nameFontSize > 8) {
       nameFontSize -= 1;
-      nameTextWidth = nameFont.widthOfTextAtSize(recipientName, nameFontSize);
+      nameTextWidth = nameWidthAt(nameFontSize);
     }
   }
   if (strict) {
@@ -298,7 +301,7 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       const size = cel.size || 18;
       const spacing = cel.letterSpacing || 0;
       let maxWidth = cel.maxWidth;
-      if (strict && cel.sourceField) {
+      if (cel.sourceField && (strict || maxWidth !== undefined)) {
         // Text is centred on x, so a box near an edge has less room than its width says.
         const room = 2 * Math.min(cel.x, 100 - cel.x);
         maxWidth = Math.min(maxWidth ?? DEFAULT_MAX_WIDTH, room);

@@ -158,6 +158,12 @@ describe("the email", () => {
     expect((await t.run()).status).toBe("email_unsure");
     expect(t.w.calls).toEqual(["claim", "mark", "sheet"]);
   });
+  it("a resend that died while sending is not repeated by the same request", async () => {
+    await t.run();
+    Object.assign(t.record(), { emailState: "sending", sheetDone: false, leaseUntil: t.w.now - 1 });
+    expect((await t.run({ allowResend: true })).status).toBe("email_unsure");
+    expect(t.w.calls).not.toContain("email");
+  });
   it("daily limit: waits, then sends and corrects the Sheet", async () => {
     t.w.outcome = "limit";
     expect(await t.run()).toMatchObject({ status: "retry", steps: { sheet: true, email: "limit" }, reason: "Email detail." });

@@ -101,7 +101,9 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
         const old = recordSnap.data() as AutoRecord | undefined;
         const at = now();
         if (old && old.leaseUntil > at.getTime()) return { busy: true as const };
-        if (old && !participantSnap.exists) return { record: old, deleted: true };
+        // The Certificates page deletes the certificate but keeps the participant, without its ID.
+        const participant = participantSnap.data();
+        if (old && (!certificateSnap.exists || participant?.certificateId !== old.certId)) return { record: old, deleted: true };
         const list = listSnap.data();
         if (!list) return { missingList: true as const };
 
@@ -117,20 +119,23 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
 
         if (old) {
           // Corrections count until they are printed; the email until it is sent.
-          const emailOpen = old.emailState !== "sent" && old.emailState !== "sending";
+          // An admin may have emailed it by hand while this one waited: that counts as sent.
+          const byHand = participant?.emailSent === true && old.emailState !== "sent";
+          const emailOpen = !byHand && old.emailState !== "sent" && old.emailState !== "sending";
           let request = old.request;
           if (!old.driveFileId) {
             request = saved;
             const p = person(request, old.issueDate);
             tx.update(refs.participant, p.participant);
-            if (certificateSnap.exists) tx.update(refs.certificate, p.certificate);
+            tx.update(refs.certificate, p.certificate);
           } else if (emailOpen && r.email !== old.request.email) {
             request = { ...old.request, email: r.email };
             tx.update(refs.participant, { email: r.email });
-            if (certificateSnap.exists) tx.update(refs.certificate, { recipientEmail: r.email });
+            tx.update(refs.certificate, { recipientEmail: r.email });
           }
-          tx.update(refs.record, { request, leaseUntil });
-          return { record: { ...old, request, leaseUntil } };
+          const patch = { request, leaseUntil, ...(byHand ? { emailState: "sent" as const, sheetDone: false } : {}) };
+          tx.update(refs.record, patch);
+          return { record: { ...old, ...patch } };
         }
 
         const certId = newCertificateId(at.getFullYear());
@@ -232,7 +237,8 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
       const { sheetId, sheetTabName } = list.data() ?? {};
       if (!sheetId || !sheetTabName) throw new Error("The list has no Sheet");
       await script("upsertRow", {
-        spreadsheetId: sheetId, tabName: sheetTabName,
+        // By ID only: two students may share an email, and an email may be corrected.
+        spreadsheetId: sheetId, tabName: sheetTabName, matchBy: "certificateId",
         row: {
           name: rec.request.studentName, email: rec.request.email, certificateId: rec.certId,
           certificateUrl: buildCertificateUrl(rec.certId), status: "generated", issueDate: rec.issueDate,

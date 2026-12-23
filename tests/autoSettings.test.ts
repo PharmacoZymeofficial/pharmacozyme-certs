@@ -99,6 +99,21 @@ describe("the admin routes", () => {
     expect((await put({ mode: "off", sender: SENDER, slots: { workshop: "gone" } })).status).toBe(200);
     expect(h.fs.docs.get("certSettings/automatic")!.mode).toBe("off");
   });
+  it("changes only what was sent, so an old tab cannot switch it back on", async () => {
+    h.fs.docs.set("certSettings/automatic", { mode: "off", testEmails: ["a@example.com"], sender: SENDER, slots: { workshop: "good" }, bySubCategory: { Mentors: "bare" }, sheetEditors: ["b@example.com"] });
+    const save = (patch: unknown) => settingsRoute.PUT(req("PUT", patch));
+    expect((await save({ slots: { webinar: "good" } })).status).toBe(200);
+    expect(await (await save({ testEmails: ["c@example.com"] })).json()).toMatchObject({ settings: { mode: "off", slots: { workshop: "good", webinar: "good" } } });
+    await save({ slots: { workshop: "" }, bySubCategory: { Mentors: "" } });
+    expect(h.fs.docs.get("certSettings/automatic")).toMatchObject({ mode: "off", testEmails: ["c@example.com"], sender: SENDER, slots: { webinar: "good" }, bySubCategory: {}, sheetEditors: ["b@example.com"] });
+    expect(h.fs.docs.get("certSettings/automatic")!.slots).not.toHaveProperty("workshop");
+  });
+  it("keeps the settings when the request cannot be read", async () => {
+    h.fs.docs.set("certSettings/automatic", { mode: "test", sender: SENDER });
+    const broken = new Request("http://x/api", { method: "PUT", body: "{" }) as unknown as NextRequest;
+    expect((await settingsRoute.PUT(broken)).status).toBe(400);
+    expect(h.fs.docs.get("certSettings/automatic")).toEqual({ mode: "test", sender: SENDER });
+  });
   it("refuses to go live without a sender, or with one we do not own", async () => {
     expect((await put({ mode: "live", sender: "" })).status).toBe(400);
     expect((await put({ mode: "live", sender: "me@gmail.com" })).status).toBe(400);

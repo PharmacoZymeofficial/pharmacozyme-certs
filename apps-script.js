@@ -1032,6 +1032,8 @@ function updateCertIds(payload) {
 
 // Find row by name+email on the header-resolved columns; write only the managed
 // cells (never the custom columns). Appends a full managed row if not found.
+// matchBy "certificateId" (automatic certificates): the row with that ID and no
+// other, and its name and email are corrected too.
 function upsertRow(payload) {
   const { spreadsheetId, tabName, row } = payload;
 
@@ -1049,11 +1051,15 @@ function upsertRow(payload) {
     if (!cols[ENSURE[f]]) { lc += 1; sheet.getRange(1, lc).setValue(LABELS[ENSURE[f]]).setFontWeight("bold"); cols[ENSURE[f]] = lc; }
   }
 
-  var hit = matchSheetRows_(readMatchRows_(sheet, cols), [row])[0];
+  var byId = payload.matchBy === "certificateId";
+  var rows = readMatchRows_(sheet, cols);
+  var hit = byId
+    ? rows.findIndex(function (r) { return String(r.certificateId).trim() === row.certificateId; })
+    : matchSheetRows_(rows, [row])[0];
   var targetRow = hit >= 0 ? hit + 2 : -1;
 
   function put(field, val) { sheet.getRange(targetRow, cols[field]).setValue(val); }
-  var WRITE = ["certificateId", "certificateUrl", "status", "issueDate", "emailSent", "driveLink", "createdAt"];
+  var WRITE = byId ? ENSURE : ["certificateId", "certificateUrl", "status", "issueDate", "emailSent", "driveLink", "createdAt"];
   if (targetRow > 0) {
     for (var w = 0; w < WRITE.length; w++) put(WRITE[w], WRITE[w] === "emailSent" ? (row.emailSent ? "Yes" : "No") : (row[WRITE[w]] || ""));
     return { success: true, action: "updated", row: targetRow };
