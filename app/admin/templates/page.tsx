@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { AVAILABLE_FONTS, getGoogleFontsUrl } from "@/lib/fonts";
+import { AUTO_FIELDS, SAMPLE_VALUES } from "@/lib/auto/kinds";
 
 // Discrete zoom levels for the template editor canvas. "Fit" resets to 1.
 const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -32,13 +33,18 @@ interface CustomElement {
   // When set, the printed value comes from this participant column (e.g. "Designation")
   // instead of the literal `text` — populated via Google Sheets sync or CSV/Excel import.
   sourceField?: string;
+  /** Percent of the page width: longer text shrinks, then goes to two lines. */
+  maxWidth?: number;
 }
+
+interface SignatureBox { x: number; y: number; width: number; height: number }
 
 interface Positions {
   name: PositionConfig;
   certId: PositionConfig;
   qr: PositionConfig & { darkColor?: string; lightColor?: string; transparentBg?: boolean };
   customElements?: CustomElement[];
+  signature?: SignatureBox;
 }
 
 interface CertificateTemplate {
@@ -254,6 +260,24 @@ export default function TemplatesPage() {
     }));
   };
 
+  const updateSignature = (patch: Partial<SignatureBox>) => {
+    updatePositions(prev => (prev.signature ? { ...prev, signature: { ...prev.signature, ...patch } } : prev));
+  };
+
+  const addSignature = () => {
+    updatePositions(prev => ({ ...prev, signature: prev.signature ?? { x: 25, y: 80, width: 20, height: 10 } }));
+    setSelectedElement('signature');
+  };
+
+  const removeSignature = () => {
+    updatePositions(prev => {
+      const next = { ...prev };
+      delete next.signature;
+      return next;
+    });
+    setSelectedElement(null);
+  };
+
   const startDrag = (e: React.MouseEvent, type: string) => {
     e.preventDefault();
     e.stopPropagation();
@@ -296,6 +320,7 @@ export default function TemplatesPage() {
       const d = dist(cel.x, cel.y);
       if (d < bestD) { best = cel.id; bestD = d; }
     }
+    if (positions.signature && dist(positions.signature.x, positions.signature.y) < bestD) best = 'signature';
     if (best) { setSelectedElement(best); setActiveDrag(best); }
     else setSelectedElement(null);
   };
@@ -319,6 +344,7 @@ export default function TemplatesPage() {
       if (cel.id === excludeId) continue;
       xs.push(cel.x); ys.push(cel.y);
     }
+    if (positions.signature && excludeId !== 'signature') { xs.push(positions.signature.x); ys.push(positions.signature.y); }
     return { xs, ys };
   };
 
@@ -336,6 +362,7 @@ export default function TemplatesPage() {
       if (activeDrag === 'name') updatePositions(prev => ({ ...prev, name: { ...prev.name, x, y } }));
       else if (activeDrag === 'certId') updatePositions(prev => ({ ...prev, certId: { ...prev.certId, x, y } }));
       else if (activeDrag === 'qr') updatePositions(prev => ({ ...prev, qr: { ...prev.qr, x, y } }));
+      else if (activeDrag === 'signature') updateSignature({ x, y });
       else updatePositions(prev => ({ ...prev, customElements: (prev.customElements || []).map(el => el.id === activeDrag ? { ...el, x, y } : el) }));
     }
 
@@ -431,6 +458,13 @@ export default function TemplatesPage() {
           if (e.key === 'ArrowUp')    return { ...prev, [selectedElement]: { ...el, y: Math.max(0, el.y - step) } };
           if (e.key === 'ArrowDown')  return { ...prev, [selectedElement]: { ...el, y: Math.min(100, el.y + step) } };
           return prev;
+        }
+        if (selectedElement === 'signature') {
+          if (!prev.signature) return prev;
+          const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+          const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
+          const keep = (v: number) => Math.max(0, Math.min(100, v));
+          return { ...prev, signature: { ...prev.signature, x: keep(prev.signature.x + dx), y: keep(prev.signature.y + dy) } };
         }
         return {
           ...prev,
@@ -1052,7 +1086,7 @@ export default function TemplatesPage() {
                     <div key={field}>
                       <label className="block text-[10px] text-gray-400 mb-0.5">{field} (bound column)</label>
                       <input type="text" value={testFieldValues[field] || ""}
-                        placeholder={`Sample ${field} value`}
+                        placeholder={(SAMPLE_VALUES as Record<string, string>)[field] || `Sample ${field} value`}
                         onChange={(e) => setTestFieldValues(prev => ({ ...prev, [field]: e.target.value }))}
                         className="w-full bg-purple-50 border border-purple-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-purple-400" />
                     </div>
@@ -1107,6 +1141,23 @@ export default function TemplatesPage() {
                     <span className="material-symbols-outlined text-sm">add</span>
                     Add Custom Text
                   </button>
+                  {positions.signature ? (
+                    <button onClick={() => setSelectedElement(selectedElement === 'signature' ? null : 'signature')}
+                      className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-xs font-medium transition-all ${
+                        selectedElement === 'signature'
+                          ? 'bg-amber-50 border border-amber-400 text-amber-900 shadow-sm'
+                          : 'hover:bg-gray-50 text-gray-600 border border-transparent'
+                      }`}>
+                      <span className="material-symbols-outlined text-sm text-amber-600">draw</span>
+                      Signature
+                    </button>
+                  ) : (
+                    <button onClick={addSignature}
+                      className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-amber-700 hover:bg-amber-50 border border-dashed border-amber-300 transition-all">
+                      <span className="material-symbols-outlined text-sm">add</span>
+                      Add signature box
+                    </button>
+                  )}
                 </div>
                 {selectedElement && (
                   <div className="mt-3 p-2.5 bg-blue-50 rounded-xl border border-blue-100">
@@ -1186,6 +1237,7 @@ export default function TemplatesPage() {
                     const dragPos = activeDrag === 'name' ? positions.name
                       : activeDrag === 'certId' ? positions.certId
                       : activeDrag === 'qr' ? positions.qr
+                      : activeDrag === 'signature' && positions.signature ? positions.signature
                       : (positions.customElements || []).find(el => el.id === activeDrag) || positions.name;
                     return (
                       <>
@@ -1228,6 +1280,19 @@ export default function TemplatesPage() {
                     isSelected={selectedElement === 'qr'}
                     onMouseDown={(e) => startDrag(e, 'qr')} onResize={(e) => startResize(e, 'qr')}
                     pdfWidth={templateDimensions.width} containerWidth={containerSizeRef.current.width} />
+                  {positions.signature && (
+                    <div
+                      onMouseDown={(e) => startDrag(e, 'signature')}
+                      className={`absolute z-20 flex items-center justify-center border-2 border-dashed cursor-grab text-[10px] font-semibold text-amber-700 bg-amber-100/40 ${selectedElement === 'signature' ? 'border-amber-500' : 'border-amber-300'}`}
+                      style={{
+                        left: `${positions.signature.x}%`, top: `${positions.signature.y}%`,
+                        width: `${positions.signature.width}%`, height: `${positions.signature.height}%`,
+                        transform: 'translate(-50%, -50%)',
+                      }}
+                    >
+                      Signature
+                    </div>
+                  )}
                   {(positions.customElements || []).map(cel => (
                     <DraggableMarker key={cel.id}
                       x={cel.x} y={cel.y}
@@ -1251,6 +1316,22 @@ export default function TemplatesPage() {
                   <p className="text-sm font-medium text-gray-500">Select an element</p>
                   <p className="text-xs text-gray-400 mt-1 leading-relaxed">Click a placeholder on the canvas or choose from the Elements list on the left</p>
                 </div>
+              ) : selectedElement === 'signature' && positions.signature ? (
+                <div className="p-4 space-y-5">
+                  <div className="flex items-center gap-2 pb-3 border-b border-gray-100">
+                    <span className="material-symbols-outlined text-base text-amber-600">draw</span>
+                    <p className="font-bold text-amber-900 text-sm">Signature</p>
+                  </div>
+                  <p className="text-[11px] text-gray-500 leading-relaxed">The mentor&apos;s signature is placed inside this box and keeps its shape.</p>
+                  <SliderField label="Horizontal (%)" min={0} max={100} step={0.5} value={positions.signature.x} onChange={v => updateSignature({ x: v })} />
+                  <SliderField label="Vertical (%)" min={0} max={100} step={0.5} value={positions.signature.y} onChange={v => updateSignature({ y: v })} />
+                  <SliderField label="Width (%)" min={5} max={60} step={0.5} value={positions.signature.width} onChange={v => updateSignature({ width: v })} />
+                  <SliderField label="Height (%)" min={2} max={40} step={0.5} value={positions.signature.height} onChange={v => updateSignature({ height: v })} />
+                  <button onClick={removeSignature}
+                    className="w-full py-2 text-xs font-medium text-red-500 hover:bg-red-50 rounded-lg border border-red-200 transition-colors flex items-center justify-center gap-1.5">
+                    <span className="material-symbols-outlined text-sm">delete</span>Remove signature box
+                  </button>
+                </div>
               ) : (() => {
                 const isFixed = selectedElement === 'name' || selectedElement === 'certId' || selectedElement === 'qr';
                 const customEl = !isFixed ? (positions.customElements || []).find(el => el.id === selectedElement) : null;
@@ -1270,6 +1351,22 @@ export default function TemplatesPage() {
                           onChange={e => updateCustomElement(customEl.id, { label: e.target.value })}
                           placeholder="Label (editor only)"
                           className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-purple-400" />
+                      </div>
+                      <div className="space-y-2">
+                        <label htmlFor={`detail-${customEl.id}`} className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider">Certificate detail</label>
+                        <select id={`detail-${customEl.id}`}
+                          value={AUTO_FIELDS.find(f => f === customEl.sourceField) ?? ""}
+                          onChange={e => {
+                            const f = AUTO_FIELDS.find(x => x === e.target.value);
+                            updateCustomElement(customEl.id, f
+                              ? { sourceField: f, label: f, text: SAMPLE_VALUES[f], maxWidth: customEl.maxWidth ?? 70 }
+                              : { sourceField: undefined });
+                          }}
+                          className="w-full bg-gray-50 border border-gray-200 rounded-lg px-2 py-1.5 text-xs outline-none focus:border-purple-400">
+                          <option value="">None</option>
+                          {AUTO_FIELDS.map(f => <option key={f} value={f}>{f}</option>)}
+                        </select>
+                        <p className="text-[10px] text-gray-400">Filled in by itself on automatic certificates.</p>
                       </div>
                       <div className="space-y-2">
                         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Bind to Column (optional)</p>
@@ -1315,6 +1412,9 @@ export default function TemplatesPage() {
                           onChange={v => updateCustomElement(customEl.id, { size: v })} />
                         <SliderField label="Letter Spacing (pt)" min={0} max={20} step={0.5} value={customEl.letterSpacing ?? 0}
                           onChange={v => updateCustomElement(customEl.id, { letterSpacing: v })} />
+                        <SliderField label="Maximum width (%)" min={10} max={100} step={1} value={customEl.maxWidth ?? 100}
+                          onChange={v => updateCustomElement(customEl.id, { maxWidth: v })} />
+                        <p className="text-[10px] text-gray-400">Longer text gets smaller, then goes to two lines.</p>
                       </div>
                       <div className="space-y-3">
                         <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Appearance</p>

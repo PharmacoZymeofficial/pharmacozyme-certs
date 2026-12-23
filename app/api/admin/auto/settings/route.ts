@@ -3,12 +3,8 @@ import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin, requireSuperAdmin } from "@/lib/requireAdmin";
 import { BREVO_SENDERS } from "@/lib/emailSend";
 import { SETTINGS_PATH, getAutoSettings, readSettings } from "@/lib/auto/settings";
-import { missingTemplateFields, type AutoKind } from "@/lib/auto/types";
+import { KIND_NAMES, missingTemplateFields, type AutoKind } from "@/lib/auto/kinds";
 
-const KIND_NAMES: Record<AutoKind, string> = {
-  course_completion: "Course completion", module_completion: "Module completion", workshop: "Workshop",
-  webinar: "Webinar", excellence: "Excellence", master: "Master title",
-};
 const no = (error: string) => NextResponse.json({ error }, { status: 400 });
 
 export async function GET(request: NextRequest) {

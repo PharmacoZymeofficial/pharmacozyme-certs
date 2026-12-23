@@ -13,6 +13,7 @@ const navItems = [
   { href: "/admin/certificates", icon: "verified", label: "Certificates" },
   { href: "/admin/databases", icon: "database", label: "Databases" },
   { href: "/admin/templates", icon: "style", label: "Templates" },
+  { href: "/admin/automatic", icon: "bolt", label: "Automatic" },
   { href: "/admin/categories", icon: "category", label: "Categories" },
   { href: "/admin/bulk-email", icon: "forward_to_inbox", label: "Bulk Email" },
   { href: "/admin/history", icon: "history", label: "History" },

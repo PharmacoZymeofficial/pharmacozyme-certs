@@ -1,18 +1,9 @@
 import { createHash } from "node:crypto";
-import type { RenderPositions } from "@/lib/certificateRender";
+import { isAutoKind, type AutoField, type AutoKind } from "@/lib/auto/kinds";
 
-/**
- * What the academy may ask for, and what each kind of certificate needs.
- * Pure: no Firestore, no network.
- */
-export const AUTO_KINDS = [
-  "course_completion", "module_completion", "workshop", "webinar", "excellence", "master",
-] as const;
-export type AutoKind = (typeof AUTO_KINDS)[number];
+export * from "@/lib/auto/kinds";
 
-export const isAutoKind = (v: unknown): v is AutoKind =>
-  typeof v === "string" && (AUTO_KINDS as readonly string[]).includes(v);
-
+/** What the academy may ask for. Server only (node:crypto), but no Firestore and no network. */
 export interface AutoModule { id: string; number: number; title: string }
 
 export interface IssueRequest {
@@ -114,30 +105,6 @@ export function programInfo(kind: AutoKind, programTitle: string, moduleNumber: 
   const { tab, code, subCategory } = LISTS[kind];
   const mod = kind === "module_completion" ? `Module ${moduleNumber}` : null;
   return { name: [programTitle, ...(mod ? [mod] : []), code].join(" - "), tab: mod ?? tab, subCategory };
-}
-
-/** Every value a template box can ask for by name (its "sourceField"). */
-export const AUTO_FIELDS = [
-  "Program Title", "Module Number", "Module Title", "Master Title",
-  "Signer Name", "Signer Title", "Issue Date", "Quiz Place", "Batch",
-] as const;
-export type AutoField = (typeof AUTO_FIELDS)[number];
-
-const REQUIRED: Record<AutoKind, AutoField[]> = {
-  course_completion: ["Program Title", "Signer Name"],
-  module_completion: ["Program Title", "Module Number", "Module Title", "Signer Name"],
-  workshop: ["Program Title", "Signer Name"],
-  webinar: ["Program Title", "Signer Name"],
-  excellence: ["Program Title", "Signer Name"],
-  master: ["Master Title", "Signer Name"],
-};
-
-/** What a template still lacks before it can be the fixed one for this kind. Empty = ready. */
-export function missingTemplateFields(kind: AutoKind, positions: RenderPositions | undefined): string[] {
-  const has = new Set((positions?.customElements ?? []).map((e) => (e.sourceField ?? "").trim().toLowerCase()));
-  const missing: string[] = REQUIRED[kind].filter((f) => !has.has(f.toLowerCase()));
-  if (!positions?.signature) missing.push("Signature");
-  return missing;
 }
 
 export function autoFieldValues(

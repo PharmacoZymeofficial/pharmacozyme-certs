@@ -3,6 +3,8 @@ import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { renderCertificatePdf } from "@/lib/certificateRender";
 import { buildVerificationUrl } from "@/lib/urls";
+import { SAMPLE_VALUES } from "@/lib/auto/kinds";
+import { SAMPLE_SIGNATURE_PNG } from "@/lib/auto/samplePng";
 
 export async function POST(request: NextRequest) {
   const guard = await requireAdmin(request);
@@ -41,13 +43,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "templateId or templateUrl is required" }, { status: 400 });
     }
 
+    // What the admin typed wins; empty boxes show a long sample instead.
+    const typed = Object.fromEntries(Object.entries((testFieldValues ?? {}) as Record<string, string>).filter(([, v]) => !!v));
+
     const pdfBytes = await renderCertificatePdf({
       templateBytes,
       positions: templatePositions,
       recipientName: testData?.name || "Dr John Doe Wright",
       certId: testData?.certId || "2026-PZ-CRS-0001",
       verificationUrl: buildVerificationUrl(testData?.certId || "TEST-123"),
-      fieldValues: testFieldValues,
+      fieldValues: { ...SAMPLE_VALUES, ...typed },
+      signaturePng: new Uint8Array(Buffer.from(SAMPLE_SIGNATURE_PNG, "base64")),
     });
 
     return new NextResponse(Buffer.from(pdfBytes), {
