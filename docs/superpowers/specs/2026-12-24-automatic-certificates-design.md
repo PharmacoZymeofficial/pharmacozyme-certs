@@ -1,6 +1,6 @@
 # Automatic certificates from PZ Academy: design
 
-Date: 2026-12-24. Status: waiting for the owner's approval.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24.
 Two apps: the certificate app (this repo, "cert app") and `pz-academy-platform` ("academy").
 Cert app branch: `auto-certificates`. Academy migration number: 0180 (0179 is reserved by the `pass-launch-offers` branch; check again before writing).
 
@@ -59,8 +59,8 @@ timer (10 min)
                                                  1. record + certificate ID
                                                  2. PDF
                                                  3. Drive
-                                                 4. Sheet row
-                                                 5. email
+                                                 4. email
+                                                 5. Sheet row
  <- save the result          <-----------------  result of each step
 ```
 
@@ -116,6 +116,10 @@ Student name, certificate ID and QR code already exist on every template.
 - These spreadsheets stay private to the owner's Google account. `createNewSheet` today makes sheets editable by anyone with the link; automatic lists must not, because they hold emails.
 - A list becomes public (`isLive`) with its first real certificate, never from a test.
 
+**No more sharing Sheets by hand.** The cert app's script runs as `pharmacozymeofficial@gmail.com`; batch Sheets belong to `pz.academy9@gmail.com`, so today each one has to be shared before certificates can be made.
+- Automatic Sheets are created by the cert app's script, so it already has access. The script adds `pz.academy9@gmail.com` as an editor (a setting, so it can change).
+- Existing and future batch Sheets: the academy's script puts each one in `PZ Academy / Landing Sheets` in its Drive. The owner shares that folder once with `pharmacozymeofficial@gmail.com` as Editor, and Sheets inside it follow. No code needed. Certificate Sheets made by hand must be kept in that folder too.
+
 ### 4. Cert app: making one certificate
 
 `POST /api/auto/issue` makes one certificate per request. Time limit 60 seconds.
@@ -131,8 +135,8 @@ Student name, certificate ID and QR code already exist on every template.
 1. One transaction creates the progress record, participant and certificate, all with fixed ids from the key. ID from `newCertificateId()` (random, so no counter, no list reads, hard to guess). Then `namesChanged(databaseId)`.
 2. Render the PDF with the slot's template and signer.
 3. Upload to Drive with `uploadPDF`; save the link.
-4. One Sheet row with `upsertRow`. A Sheet failure does not hold back the email.
-5. Email with the PDF attached and the check link, then update the Sheet's "Emailed" column.
+4. Email with the PDF attached and the check link.
+5. One Sheet row with `upsertRow`, last, so it already says whether the email went. A Sheet failure never holds back the email.
 
 A short lease on the progress record stops two requests working on one certificate together.
 
@@ -188,6 +192,7 @@ Pick another template in the slot. New certificates use it at once. Certificates
 
 ## Before going live
 
+0. Share the `Landing Sheets` folder once (see part 3). Useful today, before anything is built.
 1. Publish the waiting cert app work (branch `why-certificates-page`, latest commit `102a0c0`). It closes a live leak of holders' emails. Do this first, on its own.
 2. Publish `fix/sheet-row-matching` and redeploy the Apps Script. Automatic Sheet rows depend on it.
 3. Confirm `APPS_SCRIPT_SECRET` is set in both places; the script accepts anyone when it is not.
