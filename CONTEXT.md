@@ -408,3 +408,16 @@ clean. Committed but **requires Apps Script redeploy + live steps before ship** 
 - `/api/certificates/preview?certId=` serves the certificate's picture from Drive. It takes a certificate ID, never a Drive file ID.
 - `lib/programLabel.ts` turns staff codes ("PV-B1-M3-COP") into plain words. Unknown codes are left alone, never guessed.
 - Portal motion lives in `app/globals.css` ("Portal motion"): each effect runs once and is off with reduced motion.
+
+## Automatic certificates (2026-12-24)
+
+PZ Academy tells this app who finished; this app makes the certificate, saves it to Drive, emails it and adds a Sheet row. Design: `docs/superpowers/specs/2026-12-24-automatic-certificates-design.md`. Owner steps: `docs/superpowers/plans/2026-12-24-auto-certificates-1-owner-steps.md`.
+
+- `POST /api/auto/{options,prepare,sample,issue}` accept only calls signed with `CERT_BRIDGE_SECRET` (`lib/auto/bridgeAuth.ts`).
+- `lib/auto/issue.ts` holds the steps and rules; `lib/auto/issueDeps.ts` the real services. Progress is in `autoCertificates/{key}`, with a key made from kind + course + module + person, so asking twice gives the same certificate. An email whose outcome is unclear is never sent again by itself.
+- Mode Off / Test / Live is in `certSettings/automatic` and is the last gate. It starts Off.
+- One template per kind of certificate (`slots`). The details a template can print are `AUTO_FIELDS` in `lib/auto/kinds.ts`, which is safe to import in the browser; `lib/auto/types.ts` is not.
+- Automatic details are on the participant as `autoFields` and `signerId`, not `customFields`, because a Sheet sync replaces `customFields`. Use `boundValues(participant)` to read both.
+- Signatures are in `certSigners`, reachable only through the admin route. Never return `pngBase64` from anywhere else.
+- Sheets for automatic lists are made by `prepareAutoSheet` in `apps-script.js` and are never shared by link. `createNewSheet` (lists made by hand) still shares by link with edit rights.
+- `apps-script.js` must be redeployed by hand after changes, at the same address.
