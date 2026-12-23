@@ -19,7 +19,7 @@ The academy already knows who finished what. It should hand that over, and the c
 ## Not in this release
 
 - Live batches (second release: one "Approve and send" click; reuses everything here).
-- Certificates of Excellence and Master title (they need live quiz ranking; second release).
+- Sending Certificates of Excellence and Master titles. Their fixed templates are set up in this release; sending comes with live batches, because the winners are live students.
 - PZ Academy Pass certificates. The student chooses when to spend one, so they stay manual.
 - Checking that videos were really watched.
 - New template artwork. The owner will redesign later; templates can be swapped at any time (see "Changing a template").
@@ -34,7 +34,8 @@ The academy already knows who finished what. It should hand that over, and the c
 ## Decided by the owner
 
 - Recorded students: fully automatic. Live students: wait for one approval click.
-- One fixed template per kind, used by every program: full course completion, module completion, workshop, webinar, and more kinds later.
+- One fixed template per kind, used by every program: full course completion, module completion, workshop, webinar, excellence, master title, and more kinds later.
+- Quiz winners get a Certificate of Excellence and the Master title.
 - Only the details change: student name, titles, module number, mentor, signature.
 - The mentor's signature is uploaded beforehand.
 - A module certificate is signed by that module's mentor. The full course certificate is signed by one main mentor chosen for the course.
@@ -71,6 +72,10 @@ timer (10 min)
 | `module_completion` | each module of a course | every lesson of that module done |
 | `workshop` | `courses.type = workshop` (including workshops made from a module) | every lesson done |
 | `webinar` | `courses.type = webinar` | every lesson done, and paid certificate access |
+| `excellence` (second release) | live batches with quizzes | top N on the batch's overall quiz ranking (now 10) |
+| `master` (second release) | live batches with quizzes | top N on the same ranking (now 1) |
+
+Quiz winners use the rules the academy already has (`coeTopN`, `masterTopN`), changeable per batch, with ties at the cut all kept. First place gets both certificates. They need no minimum attendance, as today. The ranking can change until the last class, so winners can only be approved once the batch is final. The monthly quiz rankings for recorded students give no certificate.
 
 A full course student earns each module certificate along the way, then the course one. A module-only student earns only their modules' certificates.
 Other kinds (Ambassadors, Mentors, MED-Q and so on) can have a fixed template too. The academy has no finish rule for them, so an admin still picks the names in the cert app; the generator preselects the fixed template.
@@ -81,12 +86,16 @@ Other kinds (Ambassadors, Mentors, MED-Q and so on) can have a fixed template to
 
 **Fixed templates page (admin).** One slot per kind, stored in `certSettings/autoTemplates` as kind -> template id. A slot is refused if its template lacks a field the kind needs:
 
-| Field name | course | module | workshop | webinar |
-|---|---|---|---|---|
-| `Program Title` | yes | yes | yes | yes |
-| `Module Number`, `Module Title` | | yes | | |
-| `Signer Name`, signature image | yes | yes | yes | yes |
-| `Signer Title`, `Issue Date` | optional | optional | optional | optional |
+| Field name | course | module | workshop | webinar | excellence | master |
+|---|---|---|---|---|---|---|
+| `Program Title` | yes | yes | yes | yes | yes | optional |
+| `Module Number`, `Module Title` | | yes | | | | |
+| `Master Title` | | | | | | yes |
+| `Signer Name`, signature image | yes | yes | yes | yes | yes | yes |
+| `Signer Title`, `Issue Date` | optional | optional | optional | optional | optional | optional |
+| `Quiz Place`, `Batch` | | | | | optional | optional |
+
+`Master Title` is set once per course, prefilled "Master of [course title]". Excellence and master certificates are signed by the course's main mentor.
 
 Student name, certificate ID and QR code already exist on every template.
 
@@ -144,7 +153,7 @@ Move sending out of `app/api/send-email/route.ts` into a shared server module us
 ### 6. Academy: storage (migration 0180)
 
 Service-role only: RLS on, no policies.
-- `cert_auto_programs`: course id (primary key), enabled, turned-on time, main signer id/name.
+- `cert_auto_programs`: course id (primary key), enabled, turned-on time, main signer id/name, master title.
 - `cert_auto_modules`: module id (primary key), certificate on/off, printed number, signer id/name (empty = the course's main mentor).
 - `cert_auto_jobs`: course, module (nullable), person, kind, printed values, status, attempts, next try, certificate ID, per-step result, plain-words error. **Unique on person + course + module + kind**, with an empty module treated as equal. Two batches of one course therefore still give one certificate.
 
@@ -179,7 +188,7 @@ Pick another template in the slot. New certificates use it at once. Certificates
 
 ## Before going live
 
-1. Publish the waiting cert app work (`9f37b97`). It closes a live leak of holders' emails. Do this first, on its own.
+1. Publish the waiting cert app work (branch `why-certificates-page`, latest commit `102a0c0`). It closes a live leak of holders' emails. Do this first, on its own.
 2. Publish `fix/sheet-row-matching` and redeploy the Apps Script. Automatic Sheet rows depend on it.
 3. Confirm `APPS_SCRIPT_SECRET` is set in both places; the script accepts anyone when it is not.
 4. Paste migration 0180.
@@ -200,6 +209,7 @@ Pick another template in the slot. New certificates use it at once. Certificates
 2. Cert app: server-side making, email module, protected calls.
 3. Academy: rules, tables, timer, screens.
 4. Wording, testing, first course.
+5. Second release: live batches, with completion, excellence and master certificates behind one "Approve and send" click per batch.
 
 ## Still to be chosen (settings, not design)
 
