@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
+import { namesChanged } from "@/lib/nameIndex";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 import { sortParticipantsForSheet } from "@/lib/participantSort";
@@ -106,6 +107,7 @@ export async function POST(request: NextRequest) {
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
+  let changedDb: string | undefined;
   try {
     const body = await request.json();
     const { databaseId } = body;
@@ -114,6 +116,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "databaseId is required" }, { status: 400 });
     }
 
+    changedDb = databaseId;
     const participantsRef = getAdminDb()
       .collection("databases")
       .doc(databaseId)
@@ -209,5 +212,7 @@ export async function POST(request: NextRequest) {
       { error: "Failed to create participant", details: error?.message },
       { status: 500 }
     );
+  } finally {
+    namesChanged(changedDb);
   }
 }

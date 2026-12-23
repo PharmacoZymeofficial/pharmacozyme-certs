@@ -7,6 +7,7 @@
  * clears the sheet cert-id cell. Drive + sheet steps are best-effort.
  */
 import { getAdminDb } from "@/lib/firebase.admin";
+import { namesChanged } from "@/lib/nameIndex";
 import { deleteDriveFile, fileIdFromLink } from "@/lib/driveCleanup";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 
@@ -70,6 +71,7 @@ export async function deleteCertificateCascade(
             reset.driveFileId = "";
           }
           await pRef.update(reset);
+          namesChanged(data.databaseId);
           participantCleared = true;
 
           const email = pSnap.data()?.email;

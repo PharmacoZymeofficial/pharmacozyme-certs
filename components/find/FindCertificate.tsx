@@ -7,7 +7,8 @@ import Icon from "@/components/ui/Icon";
 import VerificationResult from "@/components/VerificationResult";
 import CrossCategoryHint from "@/components/verify/shared/CrossCategoryHint";
 import { findReducer, initFlow, stepNumber, toParams, verifyQuery, type FindAction } from "@/lib/findFlow";
-import type { Certificate } from "@/lib/types";
+import type { PublicCertificate } from "@/lib/publicResult";
+import { programLabel } from "@/lib/programLabel";
 import { sfx } from "@/lib/sfx";
 import ProgramPicker from "./ProgramPicker";
 import NameStep from "./NameStep";
@@ -45,10 +46,12 @@ export default function FindCertificate({ category }: Props) {
     [state, pathname, router]
   );
 
-  const programName =
-    state.programId && load.state === "ready"
-      ? load.dbs.find((d) => d.id === state.programId)?.name || "Selected program"
-      : undefined;
+  let programName: string | undefined;
+  if (state.programId && load.state === "ready") {
+    const db = load.dbs.find((d) => d.id === state.programId);
+    const label = db && programLabel(db);
+    programName = label ? [label.title, ...label.facts].join(", ") : "Selected program";
+  }
 
   const n = stepNumber(state);
 
@@ -64,7 +67,8 @@ export default function FindCertificate({ category }: Props) {
         <TestTube step={n} total={3} label={`Step ${n} of 3`} className="flex-1 max-w-[420px] ml-auto" />
       </div>
 
-      <div className="mt-8">
+      {/* Keyed: each step rises in once when you arrive at it. */}
+      <div key={state.step} className="pz-rise mt-8">
         {state.step === "program" && (
           <ProgramPicker load={load} retry={retry} onPick={(id) => go({ type: "pickProgram", id })}
             onUseId={() => go({ type: "useId" })} />
@@ -96,7 +100,7 @@ export default function FindCertificate({ category }: Props) {
 
 type Verify =
   | { state: "loading" }
-  | { state: "found"; certificate: Certificate }
+  | { state: "found"; certificate: PublicCertificate; checkedAt: Date }
   | { state: "mismatch"; actualCategory: "General" | "Official"; certId: string }
   | { state: "error"; message: string };
 
@@ -111,7 +115,7 @@ function ResultStep({ certId, category, onBack }: { certId: string; category: "G
         const data = await r.json().catch(() => ({}));
         if (cancelled) return;
         if (r.ok && data.certificate) {
-          setV({ state: "found", certificate: data.certificate });
+          setV({ state: "found", certificate: data.certificate, checkedAt: new Date() });
           sfx.success();
           return;
         }
@@ -131,14 +135,17 @@ function ResultStep({ certId, category, onBack }: { certId: string; category: "G
   return (
     <section aria-labelledby="result-step-title" aria-live="polite">
       <h2 id="result-step-title" className="text-2xl sm:text-[32px] sm:leading-[38px] font-black tracking-[-0.02em] text-pz-deep">
-        Your certificate
+        Certificate record
       </h2>
-      <div className="mt-6 max-w-[720px]">
+      <div className="mt-6">
         {v.state === "mismatch" ? (
-          <CrossCategoryHint actualCategory={v.actualCategory} certId={v.certId} currentCategory={category} />
+          <div className="max-w-[720px]">
+            <CrossCategoryHint actualCategory={v.actualCategory} certId={v.certId} currentCategory={category} />
+          </div>
         ) : (
           <VerificationResult
             certificate={v.state === "found" ? v.certificate : null}
+            checkedAt={v.state === "found" ? v.checkedAt : null}
             isLoading={v.state === "loading"}
             error={v.state === "error" ? v.message : null}
             onClose={onBack}

@@ -2,6 +2,7 @@ import Link from "next/link";
 import Icon from "@/components/ui/Icon";
 import { Button } from "@/components/ui/Button";
 import type { PublicSearchResult } from "@/lib/publicResult";
+import { programLabel } from "@/lib/programLabel";
 import { SUPPORT_WHATSAPP } from "./support";
 
 export type SearchStatus =
@@ -21,6 +22,13 @@ function formatDate(v: string): string {
   if (!v) return "";
   const t = new Date(v);
   return Number.isNaN(t.getTime()) ? v : t.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Program in plain words, so someone with several certificates can tell them apart. */
+function describe(r: PublicSearchResult): string {
+  if (!r.program) return r.certType || r.subCategory;
+  const { title, facts } = programLabel({ name: r.program, topic: r.topic, subCategory: r.subCategory });
+  return [title, ...facts].join(", ");
 }
 
 /** Search results under the name field: tap a row to open the certificate. */
@@ -97,7 +105,7 @@ export default function ResultRows({ status, query, onSearchAll }: Props) {
                   {r.recipientName}
                 </span>
                 <span className="block text-[15px] text-pz-muted">
-                  {[r.certType || r.subCategory, formatDate(r.issueDate)].filter(Boolean).join(" · ")}
+                  {[describe(r), formatDate(r.issueDate)].filter(Boolean).join(" · ")}
                 </span>
               </span>
               <Icon name="chevron-right" className="shrink-0 text-pz-muted" />

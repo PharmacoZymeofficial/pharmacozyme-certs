@@ -1,41 +1,50 @@
 "use client";
 
 import { useState } from "react";
-import { Certificate } from "@/lib/types";
+import Link from "next/link";
 import { sfx } from "@/lib/sfx";
 import Icon from "@/components/ui/Icon";
+import ProofStrip from "@/components/ui/ProofStrip";
+import VerifiedMark from "@/components/ui/VerifiedMark";
+import CertificatePicture from "@/components/CertificatePicture";
 import { Button, LinkButton } from "@/components/ui/Button";
+import { isIssued, type PublicCertificate } from "@/lib/publicResult";
+import { programLabel } from "@/lib/programLabel";
 
 interface VerificationResultProps {
-  certificate: Certificate | null;
+  certificate: PublicCertificate | null;
+  /** When the answer came back from the register. */
+  checkedAt: Date | null;
   isLoading: boolean;
   error: string | null;
   onClose: () => void;
 }
 
+const FRAME = "rounded-3xl border border-pz-border bg-pz-surface";
+
 /**
- * Result of a certificate lookup (PZ design system). Label/value rows with thin
- * lines, one lime button ("View certificate"). No confetti: a lookup is not a
- * finish (§6 Celebration).
+ * The record someone checks a certificate against: the real document beside
+ * what the register says about it. No confetti: a lookup is not a finish (§6).
  */
-export default function VerificationResult({ certificate, isLoading, error, onClose }: VerificationResultProps) {
+export default function VerificationResult({ certificate, checkedAt, isLoading, error, onClose }: VerificationResultProps) {
   const [copied, setCopied] = useState(false);
 
   if (isLoading) {
     return (
-      <div className="rounded-3xl border border-pz-border bg-pz-surface p-5 sm:p-7 space-y-4" aria-busy="true" aria-label="Checking certificate">
-        <div className="h-7 w-28 rounded-full bg-pz-soft animate-pulse" />
-        <div className="h-9 w-3/4 rounded-2xl bg-pz-soft animate-pulse" />
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-12 rounded-2xl bg-pz-soft animate-pulse" />
-        ))}
+      <div className="grid gap-6 lg:grid-cols-12 lg:gap-10" aria-busy="true" aria-label="Checking certificate">
+        <div className="aspect-[1.414] rounded-3xl bg-pz-soft animate-pulse lg:col-span-7" />
+        <div className="space-y-4 lg:col-span-5">
+          <div className="h-20 rounded-3xl bg-pz-soft animate-pulse" />
+          <div className="h-10 w-3/4 rounded-2xl bg-pz-soft animate-pulse" />
+          {[0, 1, 2].map((i) => <div key={i} className="h-12 rounded-2xl bg-pz-soft animate-pulse" />)}
+        </div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="rounded-3xl border border-pz-border bg-pz-surface p-5 sm:p-7" role="alert">
+      <div className={FRAME + " max-w-[720px] p-5 sm:p-7"} role="alert">
         <div className="flex items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-pz-error-bg text-pz-error-ink">
             <Icon name="alert-circle" />
@@ -57,11 +66,16 @@ export default function VerificationResult({ certificate, isLoading, error, onCl
 
   if (!certificate) return null;
 
-  const isValid = certificate.status === "generated" || certificate.status === "sent";
-  const downloadUrl = certificate?.driveLink || certificate?.pdfUrl || "";
-  const displayTitle = certificate.certType || certificate.topic || certificate.subCategory || "Certificate";
-  const displaySubtitle = [certificate.category, certificate.subCategory].filter(Boolean).join(" — ");
+  const valid = isIssued(certificate.status);
+  const downloadUrl = certificate.driveLink || certificate.pdfUrl;
+  const label = programLabel({
+    name: certificate.program || certificate.topic,
+    topic: certificate.topic || certificate.certType,
+    subCategory: certificate.subCategory,
+  });
   const certPage = `/certificate?certId=${encodeURIComponent(certificate.uniqueCertId)}`;
+  // The document prints its own title, so the record never adds a second name for it.
+  const part = label.facts.filter((f) => /^(Module|Batch|Webinar) /.test(f)).join(", ");
 
   const copyLink = async () => {
     try {
@@ -74,78 +88,86 @@ export default function VerificationResult({ certificate, isLoading, error, onCl
   };
 
   const rows: [string, string, boolean?][] = [
+    ["Program", label.title || "PharmacoZyme Certificate"],
+    ...(part ? ([["Part", part]] as [string, string][]) : []),
+    ["Type", [certificate.category, certificate.subCategory].filter(Boolean).join(", ") || "—"],
     ["Issue Date", certificate.issueDate || "—"],
-    ["Category", certificate.category || "—"],
-    ["Sub-Category", certificate.subCategory || "—"],
     ["Certificate ID", certificate.uniqueCertId, true],
   ];
 
   return (
-    <article className="rounded-3xl border border-pz-border bg-pz-surface shadow-[var(--shadow-pz-card)] overflow-hidden">
-      <div className="p-5 sm:p-7">
-        <span
-          className={
-            "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-[family-name:var(--font-label)] text-[15px] font-medium " +
-            (isValid ? "bg-pz-pale text-pz-deep" : "bg-pz-error-bg text-pz-error-ink")
-          }
-        >
-          <Icon name={isValid ? "badge-check" : "x"} size={18} />
-          {isValid ? "Verified" : "Invalid"}
-        </span>
-        <span className="ml-2 font-[family-name:var(--font-label)] text-[15px] text-pz-muted">
-          {isValid ? "Valid ID" : ""}
-        </span>
-
-        <p className="mt-5 font-[family-name:var(--font-label)] text-[15px] text-pz-muted">Holder Name</p>
-        <h3 className="font-[family-name:var(--font-display)] text-[28px] leading-[34px] sm:text-[32px] sm:leading-[38px] font-black tracking-[-0.02em] text-pz-deep break-words">
-          {certificate.recipientName}
-        </h3>
-        <p className="mt-2 text-[17px] font-semibold text-pz-mid">{displayTitle}</p>
-        <p className="text-[15px] text-pz-muted">{displaySubtitle || "PharmacoZyme Certificate"}</p>
-
-        <dl className="mt-6 divide-y divide-pz-border border-y border-pz-border">
-          {rows.map(([label, value, mono]) => (
-            <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
-              <dt className="text-[15px] text-pz-muted">{label}</dt>
-              <dd className={"text-pz-ink font-medium break-all " + (mono ? "font-mono text-[15px]" : "")}>{value}</dd>
-            </div>
-          ))}
-          {certificate.blockchainHash && (
-            <div className="py-3">
-              <dt className="text-[15px] text-pz-muted">Blockchain Hash</dt>
-              <dd className="mt-1 font-mono text-[15px] text-pz-muted break-all">{certificate.blockchainHash}</dd>
-            </div>
-          )}
-        </dl>
-
-        {isValid && (
-          <div className="mt-6 flex flex-col sm:flex-row sm:flex-wrap gap-3">
-            <LinkButton href={certPage} icon="badge-check" fullWidth className="sm:w-auto">
-              View certificate
-            </LinkButton>
-            {downloadUrl && (
-              <a
-                href={downloadUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => sfx.send()}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full bg-pz-solid-forest px-6
-                  font-[family-name:var(--font-display)] text-[15px] font-bold text-white transition-colors hover:bg-pz-solid-mid
-                  focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid"
-              >
-                <Icon name="download" /> Download PDF
-              </a>
-            )}
-            <Button variant="text" icon={copied ? "check" : "link"} onClick={copyLink}>
-              {copied ? "Link copied" : "Copy link"}
-            </Button>
-          </div>
+    <article>
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start lg:gap-10">
+        {valid && (
+          <Link
+            href={certPage}
+            aria-label={`Open the certificate of ${certificate.recipientName}`}
+            className="pz-cert-in block overflow-hidden rounded-2xl border-2 border-pz-gold shadow-[var(--shadow-pz-raised)] lg:col-span-7
+              focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pz-mid"
+          >
+            <CertificatePicture certificate={certificate} scan />
+          </Link>
         )}
+
+        <div className={FRAME + " overflow-hidden shadow-[var(--shadow-pz-card)] lg:col-span-5"}>
+          <div className={"flex items-center gap-4 px-5 py-4 sm:px-6 " + (valid ? "bg-pz-solid-deep text-pz-stage-ink" : "bg-pz-error-bg text-pz-error-ink")}>
+            {valid ? <VerifiedMark size={52} delay={700} className="shrink-0" /> : <Icon name="alert-circle" size={36} className="shrink-0" />}
+            <div>
+              <p className="font-[family-name:var(--font-display)] text-lg font-extrabold leading-6">
+                {valid ? "Verified by PharmacoZyme" : "This certificate is not valid"}
+              </p>
+              {checkedAt && (
+                <p className={"text-[15px] " + (valid ? "text-pz-stage-muted" : "")}>
+                  Checked {checkedAt.toLocaleString("en-GB", { day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6">
+            <p className="font-[family-name:var(--font-label)] text-[15px] text-pz-muted">Awarded to</p>
+            <h3 className="text-[28px] leading-[34px] font-black tracking-[-0.02em] text-pz-deep break-words">
+              {certificate.recipientName}
+            </h3>
+
+            <dl className="mt-4 divide-y divide-pz-border border-t border-pz-border">
+              {rows.map(([name, value, mono]) => (
+                <div key={name} className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-4 py-3">
+                  <dt className="text-[15px] leading-6 text-pz-muted">{name}</dt>
+                  <dd className={"font-medium leading-6 text-pz-ink break-words " + (mono ? "font-mono text-[15px]" : "")}>{value}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {valid && (
+              <div className="mt-5 grid gap-2">
+                <LinkButton href={certPage} icon="badge-check" fullWidth>View certificate</LinkButton>
+                <div className="flex flex-wrap items-center justify-center gap-x-2">
+                  {downloadUrl && (
+                    <a
+                      href={downloadUrl} target="_blank" rel="noopener noreferrer" onClick={() => sfx.send()}
+                      className="inline-flex min-h-[44px] items-center gap-2 px-3 font-[family-name:var(--font-display)] text-[15px] font-bold text-pz-mid underline-offset-4 hover:underline
+                        focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid"
+                    >
+                      <Icon name="download" /> Download PDF
+                    </a>
+                  )}
+                  <Button variant="text" icon={copied ? "check" : "link"} onClick={copyLink}>
+                    {copied ? "Link copied" : "Copy link"}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
-      <p className="border-t border-pz-border bg-pz-soft px-5 sm:px-7 py-4 text-[15px] leading-relaxed text-pz-muted">
-        &quot;This verification record is linked to our secure blockchain hash. Any unauthorized duplication or alteration is detectable by our system.&quot;
-      </p>
+      <div className="mt-10 grid gap-6 border-t border-pz-border pt-8 lg:grid-cols-12 lg:gap-10">
+        <p className="text-pz-muted lg:col-span-5">
+          Checking someone else&apos;s certificate? The name, program and ID here should match the paper or PDF you were given.
+        </p>
+        <ProofStrip className="hidden sm:grid lg:col-span-7" />
+      </div>
     </article>
   );
 }

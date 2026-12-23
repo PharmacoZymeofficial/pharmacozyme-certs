@@ -400,3 +400,11 @@ clean. Committed but **requires Apps Script redeploy + live steps before ship** 
   `graphify auto-update` CLI is expected to run after every edit — confirmed this
   session it is **not installed** (`graphify: command not found`); skipped rather than
   worked around.
+
+## Public certificate data and motion (2026-12-24)
+
+- Certificate IDs are guessable, so public routes return only `toPublicCertificate` / `toPublicResult` fields (`lib/publicResult.ts`). `lib/certLookup.ts` returns private fields too: never send its `data` to the browser.
+- Name search reads cached per-program lists (`lib/nameIndex.ts`). Any new code that writes participants must call `namesChanged(databaseId)`.
+- `/api/certificates/preview?certId=` serves the certificate's picture from Drive. It takes a certificate ID, never a Drive file ID.
+- `lib/programLabel.ts` turns staff codes ("PV-B1-M3-COP") into plain words. Unknown codes are left alone, never guessed.
+- Portal motion lives in `app/globals.css` ("Portal motion"): each effect runs once and is off with reduced motion.

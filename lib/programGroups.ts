@@ -1,3 +1,5 @@
+import { programLabel } from "@/lib/programLabel";
+
 /** Programs (live databases) as /api/databases/public returns them. */
 export interface PublicDatabase {
   id: string;
@@ -38,7 +40,8 @@ export function groupPrograms(dbs: PublicDatabase[], filter: string): ProgramGro
   const matches = dbs
     .filter((d) => {
       if (words.length === 0) return true;
-      const hay = fold(`${d.name} ${d.subCategory} ${d.topic}`);
+      // The plain words count too: "module 3" finds "PV-B1-M3-COP".
+      const hay = fold(`${d.name} ${d.subCategory} ${d.topic} ${programLabel(d).facts.join(" ")}`);
       return words.every((w) => hay.includes(w));
     })
     .sort((a, b) => time(b) - time(a));

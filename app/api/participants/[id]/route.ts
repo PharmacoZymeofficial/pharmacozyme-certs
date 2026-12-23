@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
+import { namesChanged } from "@/lib/nameIndex";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 import { deleteDriveFile, resolveDriveFileId } from "@/lib/driveCleanup";
@@ -18,6 +19,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
+  let changedDb: string | undefined;
   try {
     const { id } = await params;
     const body = await request.json();
@@ -48,6 +50,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       }
     }
 
+    changedDb = databaseId;
     await participantRef.update({ ...updateData, updatedAt: new Date().toISOString() });
 
     if (appsScriptConfigured()) {
@@ -85,6 +88,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       { error: "Failed to update participant", details: error?.message || error?.toString() },
       { status: 500 }
     );
+  } finally {
+    namesChanged(changedDb);
   }
 }
 
@@ -92,6 +97,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
+  let changedDb: string | undefined;
   try {
     const { id } = await params;
     const { searchParams } = new URL(request.url);
@@ -111,6 +117,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       .doc(id);
     const participantSnap = await participantRef.get();
     const participantData = participantSnap.exists ? participantSnap.data() : null;
+
+    changedDb = databaseId;
 
     // Cascade the linked certificate doc + its Drive file first (best-effort).
     if (participantData?.certificateId && !keepCert) {
@@ -153,5 +161,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
       { error: "Failed to delete participant", details: error?.message },
       { status: 500 }
     );
+  } finally {
+    namesChanged(changedDb);
   }
 }

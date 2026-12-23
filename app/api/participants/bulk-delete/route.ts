@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
+import { namesChanged } from "@/lib/nameIndex";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 import { deleteDriveFile, resolveDriveFileId } from "@/lib/driveCleanup";
@@ -12,6 +13,7 @@ export async function POST(request: NextRequest) {
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
+  let changedDb: string | undefined;
   try {
     const { databaseId, participantIds, deleteCerts = true, deletePdfs = true } =
       await request.json();
@@ -30,6 +32,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    changedDb = databaseId;
     const db = getAdminDb();
     const col = db.collection("databases").doc(databaseId).collection("participants");
 
@@ -104,5 +107,7 @@ export async function POST(request: NextRequest) {
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : "Unknown error";
     return NextResponse.json({ error: "Bulk delete failed", details: msg }, { status: 500 });
+  } finally {
+    namesChanged(changedDb);
   }
 }

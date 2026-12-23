@@ -3,17 +3,13 @@ import { getAdminDb } from "@/lib/firebase.admin";
 import { rateLimit } from "@/lib/rateLimit";
 import { parseCategoryParam } from "@/lib/category";
 import { matchScore, rankParticipants, titleVariants } from "@/lib/nameMatch";
-import { toPublicResult, type DbDoc, type ParticipantDoc, type PublicSearchResult } from "@/lib/publicResult";
-import { gatherAcross } from "@/lib/gather";
+import { toPublicResult, type DbDoc, type PublicSearchResult } from "@/lib/publicResult";
+import { programNames } from "@/lib/nameIndex";
 
 // Public by design: this backs the "search by name" verification flow.
 // High-Unicode sentinel used to match all strings with a given prefix in range queries.
 const RANGE_SENTINEL = String.fromCharCode(0xf8ff); // U+F8FF, written out so no editor can strip it
 const LIMIT = 20;
-// Unscoped search gathers a few more candidates than it returns, then re-ranks.
-const GATHER = 60;
-// Databases searched at once in the unscoped path (each runs all name variants in parallel).
-const DB_CONCURRENCY = 6;
 
 function getClientIp(req: NextRequest): string {
   return (
@@ -45,8 +41,8 @@ export async function GET(request: NextRequest) {
 
   const adminDb = getAdminDb();
 
-  // ── Scoped: one program. Load its participant names once and match in memory,
-  // so titles ("Dr."), dots, spacing and word order don't hide anyone.
+  // ── Scoped: one program. Matching runs in memory over its cached name list, so
+  // titles ("Dr."), dots, spacing and word order don't hide anyone.
   if (databaseId) {
     try {
       const dbSnap = await adminDb.collection("databases").doc(databaseId).get();
@@ -55,13 +51,7 @@ export async function GET(request: NextRequest) {
       if (category && dbData.category !== category) return NextResponse.json({ results: [] });
       if (subCategory && dbData.subCategory !== subCategory) return NextResponse.json({ results: [] });
 
-      const snap = await adminDb
-        .collection("databases")
-        .doc(databaseId)
-        .collection("participants")
-        .select("name", "certificateId", "status", "issueDate", "createdAt", "driveLink")
-        .get();
-      const docs = snap.docs.map((d) => ({ ...(d.data() as ParticipantDoc), _docId: d.id }));
+      const docs = await programNames(databaseId);
       const results = rankParticipants(name, docs, LIMIT).map((p) => toPublicResult(p, dbData, p._docId));
       return NextResponse.json({ results });
     } catch (e) {
@@ -70,25 +60,33 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  // ── Unscoped ("I'm not sure which program"): Firestore prefix queries over the
-  // title variants, then re-ranked with the same word matcher.
-  const results: PublicSearchResult[] = [];
-  const seen = new Set<string>();
-  const variants = titleVariants(name);
-
-  // Every prefix query below runs in parallel (variants at once; databases in
-  // batches of DB_CONCURRENCY), not one round trip after another.
-  const add = (r: PublicSearchResult) => {
-    if (!r.uniqueCertId || seen.has(r.uniqueCertId)) return;
-    seen.add(r.uniqueCertId);
-    results.push(r);
+  // ── Unscoped ("I'm not sure which program"): the same word matching over every
+  // program's cached name list, plus the certificates collection for records that
+  // have no participant.
+  const fromPrograms = async (): Promise<PublicSearchResult[]> => {
+    const dbSnap = await adminDb.collection("databases").get();
+    const perProgram = await Promise.all(
+      dbSnap.docs.map(async (d) => {
+        const dbData = d.data() as DbDoc;
+        if (subCategory && dbData.subCategory !== subCategory) return [];
+        if (category && dbData.category !== category) return [];
+        try {
+          const names = await programNames(d.id);
+          return rankParticipants(name, names, LIMIT).map((p) => toPublicResult(p, dbData, p._docId));
+        } catch (e) {
+          // One unreadable program must not fail the whole search.
+          console.error(`search-name: program ${d.id} could not be read`, e);
+          return [];
+        }
+      })
+    );
+    return perProgram.flat();
   };
 
-  // Search 1: certificates collection by recipientName prefix.
-  try {
+  const fromCertificates = async (): Promise<PublicSearchResult[]> => {
     const certRef = adminDb.collection("certificates");
     const snaps = await Promise.all(
-      variants.map((variant) => {
+      titleVariants(name).map((variant) => {
         let certQuery = certRef
           .where("recipientName", ">=", variant)
           .where("recipientName", "<=", variant + RANGE_SENTINEL);
@@ -96,62 +94,47 @@ export async function GET(request: NextRequest) {
         return certQuery.limit(15).get();
       })
     );
-    for (const snap of snaps) {
-      for (const d of snap.docs) {
-        const data = d.data() as Record<string, unknown>;
-        if (subCategory && data.subCategory !== subCategory) continue;
-        add({
-          id: d.id,
-          uniqueCertId: (data.uniqueCertId as string) || d.id,
-          recipientName: (data.recipientName as string) || "",
-          category: (data.category as string) || "",
-          subCategory: (data.subCategory as string) || "",
-          topic: (data.topic as string) || "",
-          certType: (data.certType as string) || "",
-          issueDate: ((data.issueDate || data.createdAt || "") as string),
-          status: (data.status as string) || "generated",
-          driveLink: (data.driveLink as string) || "",
-        });
-      }
+    return snaps
+      .flatMap((snap) => snap.docs)
+      .map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }))
+      .filter(({ data }) => !subCategory || data.subCategory === subCategory)
+      .map(({ id, data }) => ({
+        id,
+        uniqueCertId: (data.uniqueCertId as string) || id,
+        recipientName: (data.recipientName as string) || "",
+        category: (data.category as string) || "",
+        subCategory: (data.subCategory as string) || "",
+        topic: (data.topic as string) || "",
+        certType: (data.certType as string) || "",
+        issueDate: (data.issueDate || data.createdAt || "") as string,
+        status: (data.status as string) || "generated",
+        driveLink: (data.driveLink as string) || "",
+        program: "",
+      }));
+  };
+
+  const [certs, programs] = await Promise.allSettled([fromCertificates(), fromPrograms()]);
+  if (certs.status === "rejected") {
+    console.error("search-name: certificates search failed — missing composite index?", certs.reason);
+  }
+  if (programs.status === "rejected") {
+    console.error("search-name: programs search failed", programs.reason);
+  }
+  if (certs.status === "rejected" && programs.status === "rejected") {
+    // "No results" would tell someone their certificate doesn't exist.
+    return NextResponse.json({ error: "Search failed" }, { status: 500 });
+  }
+
+  const byCertId = new Map<string, PublicSearchResult>();
+  // Programs first: those results also say which program the certificate is for.
+  for (const part of [programs, certs]) {
+    if (part.status !== "fulfilled") continue;
+    for (const r of part.value) {
+      if (r.uniqueCertId && !byCertId.has(r.uniqueCertId)) byCertId.set(r.uniqueCertId, r);
     }
-  } catch (e) {
-    console.error("search-name Search-1 (certificates by recipientName) failed — missing composite index?", e);
   }
 
-  // Search 2: participants subcollections.
-  try {
-    const dbSnap = await adminDb.collection("databases").get();
-    const dbs = dbSnap.docs.filter((d) => {
-      const dbData = d.data() as DbDoc;
-      if (subCategory && dbData.subCategory !== subCategory) return false;
-      if (category && dbData.category !== category) return false;
-      return true;
-    });
-    const found = await gatherAcross(
-      dbs,
-      async (dbDoc) => {
-        const dbData = dbDoc.data() as DbDoc;
-        const participantsRef = adminDb.collection("databases").doc(dbDoc.id).collection("participants");
-        const snaps = await Promise.all(
-          variants.map((variant) =>
-            participantsRef.where("name", ">=", variant).where("name", "<=", variant + RANGE_SENTINEL).limit(10).get()
-          )
-        );
-        return snaps.flatMap((snap) =>
-          snap.docs
-            .map((p) => ({ data: p.data() as ParticipantDoc, id: p.id }))
-            .filter((p) => !!p.data.certificateId) // not issued yet
-            .map((p) => toPublicResult(p.data, dbData, p.id))
-        );
-      },
-      { concurrency: DB_CONCURRENCY, stopAt: GATHER }
-    );
-    found.forEach(add);
-  } catch (e) {
-    console.error("search-name Search-2 (participants subcollections) failed", e);
-  }
-
-  const ranked = results
+  const ranked = [...byCertId.values()]
     .map((r) => ({ r, score: matchScore(name, r.recipientName) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.r.recipientName.localeCompare(b.r.recipientName))

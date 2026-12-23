@@ -3,11 +3,11 @@ import { toPublicResult } from "@/lib/publicResult";
 
 const PUBLIC_KEYS = [
   "id", "uniqueCertId", "recipientName", "category", "subCategory",
-  "topic", "certType", "issueDate", "status", "driveLink",
+  "topic", "certType", "issueDate", "status", "driveLink", "program",
 ].sort();
 
 describe("toPublicResult", () => {
-  const db = { category: "General", subCategory: "PPC B3", topic: "COP", secretNote: "x" };
+  const db = { name: "PPC-B3-COP", category: "General", subCategory: "PPC B3", topic: "COP", secretNote: "x" };
   const participant = {
     name: "Dr Ansa Saleem",
     email: "ansa@x.com",
@@ -41,6 +41,7 @@ describe("toPublicResult", () => {
       issueDate: "November 23, 2026",
       status: "generated",
       driveLink: "https://drive.google.com/file/d/abc/view",
+      program: "PPC-B3-COP",
     });
   });
 

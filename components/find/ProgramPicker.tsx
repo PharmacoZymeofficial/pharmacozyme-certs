@@ -6,6 +6,7 @@ import Icon from "@/components/ui/Icon";
 import { Button } from "@/components/ui/Button";
 import { coverUrl } from "@/lib/coverImage";
 import { groupPrograms, type PublicDatabase } from "@/lib/programGroups";
+import { programLabel } from "@/lib/programLabel";
 import { SUPPORT_WHATSAPP } from "./support";
 import type { ProgramsLoad } from "./usePrograms";
 
@@ -16,14 +17,24 @@ interface Props {
   onUseId: () => void;
 }
 
+/** Rows shown per group before "Show all": the newest are the likeliest. */
+const SHORT = 5;
+
 /** Step 1: "Which program was your certificate for?" */
 export default function ProgramPicker({ load, retry, onPick, onUseId }: Props) {
   const [filter, setFilter] = useState("");
+  const [kind, setKind] = useState("");
+  const [open, setOpen] = useState<string[]>([]);
 
   const grouped = useMemo(
     () => (load.state === "ready" ? groupPrograms(load.dbs, filter) : { featured: null, groups: [] }),
     [load, filter]
   );
+  const kinds = grouped.groups.map((g) => g.label);
+  // A search can empty the chosen kind: then show every match instead of nothing.
+  const active = kinds.includes(kind) ? kind : "";
+  const shownGroups = active ? grouped.groups.filter((g) => g.label === active) : grouped.groups;
+  const featured = !active || grouped.featured?.subCategory.trim() === active ? grouped.featured : null;
   const total = load.state === "ready" ? load.dbs.length : 0;
 
   return (
@@ -64,29 +75,54 @@ export default function ProgramPicker({ load, retry, onPick, onUseId }: Props) {
               label="Search programs"
               icon="search"
               type="search"
-              placeholder="e.g. PPC, COP, workshop"
+              placeholder="e.g. pharmacology, module 3, webinar"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               autoComplete="off"
             />
           )}
 
-          {grouped.featured && <FeaturedProgram db={grouped.featured} onPick={onPick} />}
-
-          {grouped.groups.map((g) => (
-            <div key={g.label} className="mt-8">
-              <h3 className="font-[family-name:var(--font-label)] font-medium text-base text-pz-muted">
-                {g.label} <span className="text-pz-muted/80">· {g.items.length}</span>
-              </h3>
-              <ul className="mt-3 divide-y divide-pz-border rounded-3xl border border-pz-border bg-pz-surface overflow-hidden">
-                {g.items.map((d) => (
-                  <li key={d.id}>
-                    <ProgramRow db={d} onPick={onPick} />
-                  </li>
-                ))}
-              </ul>
+          {kinds.length > 1 && (
+            <div role="group" aria-label="Kind of program" className="-mx-4 mt-5 flex gap-2 overflow-x-auto [scrollbar-width:none] px-4 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+              {["", ...kinds].map((k) => (
+                <button
+                  key={k || "all"} type="button" aria-pressed={active === k} onClick={() => setKind(k)}
+                  className={
+                    "min-h-[44px] shrink-0 rounded-full border px-4 font-[family-name:var(--font-label)] text-[15px] transition-colors duration-150 " +
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pz-mid " +
+                    (active === k ? "border-pz-solid-forest bg-pz-solid-forest text-white" : "border-pz-border bg-pz-surface text-pz-ink hover:bg-pz-soft")
+                  }
+                >
+                  {k || "All"}
+                </button>
+              ))}
             </div>
-          ))}
+          )}
+
+          {featured && <FeaturedProgram db={featured} onPick={onPick} />}
+
+          {shownGroups.map((g) => {
+            const all = !!filter || active === g.label || open.includes(g.label) || g.items.length <= SHORT + 1;
+            return (
+              <div key={g.label} className="mt-8">
+                <h3 className="text-xl font-extrabold tracking-[-0.02em] text-pz-deep">
+                  {g.label} <span className="font-[family-name:var(--font-label)] text-base font-medium text-pz-muted">{g.items.length}</span>
+                </h3>
+                <ul className="mt-3 divide-y divide-pz-border rounded-3xl border border-pz-border bg-pz-surface overflow-hidden">
+                  {(all ? g.items : g.items.slice(0, SHORT)).map((d) => (
+                    <li key={d.id}>
+                      <ProgramRow db={d} onPick={onPick} />
+                    </li>
+                  ))}
+                </ul>
+                {!all && (
+                  <Button variant="text" className="mt-2" onClick={() => setOpen((o) => [...o, g.label])}>
+                    Show all {g.items.length}
+                  </Button>
+                )}
+              </div>
+            );
+          })}
 
           {filter && grouped.groups.length === 0 && !grouped.featured && (
             <p className="mt-6 text-pz-muted">No program matches “{filter}”. Try a shorter word, or search all programs.</p>
@@ -136,6 +172,7 @@ function certificateCount(n: number) {
 
 function FeaturedProgram({ db, onPick }: { db: PublicDatabase; onPick: (id: string) => void }) {
   const [hasCover, setHasCover] = useState(!!coverUrl(db));
+  const label = programLabel(db);
   return (
     <button
       type="button"
@@ -151,12 +188,8 @@ function FeaturedProgram({ db, onPick }: { db: PublicDatabase; onPick: (id: stri
       {hasCover && <Cover db={db} className="aspect-video w-full" onMissing={() => setHasCover(false)} />}
       <div className="p-5 sm:p-6 flex flex-col justify-center">
         <p className="font-[family-name:var(--font-label)] text-base text-pz-mid">Newest program</p>
-        <p className="mt-1 font-[family-name:var(--font-display)] text-lg font-extrabold text-pz-deep">{db.name}</p>
-        {(db.subCategory || db.topic) && (
-          <p className="mt-1 text-[15px] text-pz-muted">
-            {[db.subCategory, db.topic !== db.subCategory ? db.topic : ""].filter(Boolean).join(" · ")}
-          </p>
-        )}
+        <p className="mt-1 font-[family-name:var(--font-display)] text-xl font-extrabold text-pz-deep">{label.title}</p>
+        <p className="mt-1 text-[15px] text-pz-muted">{[db.subCategory, ...label.facts].filter(Boolean).join(" · ")}</p>
         <p className="mt-4 inline-flex items-center gap-1 font-bold text-pz-mid">
           {certificateCount(db.participantCount)} <Icon name="chevron-right" />
         </p>
@@ -166,6 +199,7 @@ function FeaturedProgram({ db, onPick }: { db: PublicDatabase; onPick: (id: stri
 }
 
 function ProgramRow({ db, onPick }: { db: PublicDatabase; onPick: (id: string) => void }) {
+  const label = programLabel(db);
   return (
     <button
       type="button"
@@ -176,10 +210,10 @@ function ProgramRow({ db, onPick }: { db: PublicDatabase; onPick: (id: string) =
       <Cover db={db} className="h-12 w-[72px] shrink-0 rounded-2xl" />
       <span className="min-w-0 flex-1">
         <span className="block font-[family-name:var(--font-display)] font-extrabold text-[17px] leading-snug text-pz-deep break-words">
-          {db.name}
+          {label.title}
         </span>
         <span className="block font-[family-name:var(--font-label)] text-[15px] text-pz-muted">
-          {certificateCount(db.participantCount)}
+          {[...label.facts, certificateCount(db.participantCount)].join(" · ")}
         </span>
       </span>
       <Icon name="chevron-right" className="shrink-0 text-pz-muted" />

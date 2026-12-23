@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
+import { namesChanged } from "@/lib/nameIndex";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 import { sortParticipantsForSheet } from "@/lib/participantSort";
@@ -13,12 +14,14 @@ export async function POST(request: NextRequest) {
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
+  let changedDb: string | undefined;
   try {
     const body = await request.json();
     const { databaseId, skipSheetSync } = body;
 
     if (!databaseId) return NextResponse.json({ error: "databaseId required" }, { status: 400 });
 
+    changedDb = databaseId;
     const adminDb = getAdminDb();
     const participantsRef = adminDb.collection("databases").doc(databaseId).collection("participants");
     const now = new Date().toISOString();
@@ -102,6 +105,8 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Batch update error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
+  } finally {
+    namesChanged(changedDb);
   }
 }
 

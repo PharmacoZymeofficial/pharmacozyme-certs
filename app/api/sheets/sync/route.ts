@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
+import { namesChanged } from "@/lib/nameIndex";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { callAppsScript } from "@/lib/appsScript";
 import { sortParticipantsForSheet } from "@/lib/participantSort";
@@ -9,6 +10,7 @@ export async function POST(request: NextRequest) {
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
+  let changedDb: string | undefined;
   try {
     const body = await request.json();
     const { databaseId, mode } = body;
@@ -79,6 +81,7 @@ export async function POST(request: NextRequest) {
         if (name || email) existingByKey.set(`${name}_${email}`, d);
       }
 
+      changedDb = databaseId;
       let synced = 0;
 
       for (const rec of result.data as any[]) {
@@ -128,5 +131,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Sync error:", error);
     return NextResponse.json({ error: error.message }, { status: 500 });
+  } finally {
+    namesChanged(changedDb);
   }
 }
