@@ -25,6 +25,8 @@ export interface RenderPositions {
   certId: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number };
   qr: { x: number; y: number; size?: number; darkColor?: string; lightColor?: string; transparentBg?: boolean };
   customElements?: RenderCustomElement[];
+  /** Box for the signer's signature: percent of the page, x/y = centre. */
+  signature?: { x: number; y: number; width: number; height: number };
 }
 
 export interface RenderCertificateParams {
