@@ -34,6 +34,9 @@ const REQUIRED: Record<AutoKind, AutoField[]> = {
   master: ["Master Title", "Signer Name"],
 };
 
+/** Details this kind may leave empty without stopping the certificate. */
+export const optionalFields = (kind: AutoKind): AutoField[] => AUTO_FIELDS.filter((f) => !REQUIRED[kind].includes(f));
+
 /** What a template still lacks before it can be the fixed one for this kind. Empty = ready. */
 export function missingTemplateFields(kind: AutoKind, positions: RenderPositions | undefined): string[] {
   const has = new Set((positions?.customElements ?? []).map((e) => (e.sourceField ?? "").trim().toLowerCase()));

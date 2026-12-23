@@ -33,9 +33,9 @@ export async function listSigners(): Promise<SignerSummary[]> {
 }
 
 /** Hidden signers are still found: certificates they signed can be made again. */
-export async function getSigner(id: string): Promise<{ id: string; name: string; title: string; png: Uint8Array | null } | null> {
+export async function getSigner(id: string): Promise<{ id: string; name: string; title: string; hidden: boolean; png: Uint8Array | null } | null> {
   const d = (await getAdminDb().collection(SIGNERS).doc(id).get()).data();
   if (!d) return null;
   const b64 = text(d.pngBase64);
-  return { id, name: text(d.name), title: text(d.title), png: b64 ? new Uint8Array(Buffer.from(b64, "base64")) : null };
+  return { id, name: text(d.name), title: text(d.title), hidden: d.hidden === true, png: b64 ? new Uint8Array(Buffer.from(b64, "base64")) : null };
 }

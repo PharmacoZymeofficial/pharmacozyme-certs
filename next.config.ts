@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/certificates/render": ["./public/fonts/**"],
     "/api/templates/preview": ["./public/fonts/**"],
+    "/api/auto/issue": ["./public/fonts/**"],
+    "/api/auto/sample": ["./public/fonts/**"],
   },
 };
 

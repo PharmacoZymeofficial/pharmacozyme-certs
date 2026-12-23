@@ -66,9 +66,8 @@ function result(status: IssueResult["status"], reason: string, rec?: AutoRecord)
 export async function issueCertificate(r: IssueRequest, deps: IssueDeps): Promise<IssueResult> {
   // Everything that can be refused is refused here, before anything is written.
   const settings = await deps.settings();
-  if (!emailAllowed(settings, r.email)) {
-    return result("refused", settings.mode === "test" ? "Test mode: this email is not on the test list." : "Automatic certificates are off.");
-  }
+  const notAllowed = settings.mode === "test" ? "Test mode: this email is not on the test list." : "Automatic certificates are off.";
+  if (!emailAllowed(settings, r.email)) return result("refused", notAllowed);
   const slot = settings.slots[r.kind];
   if (!slot) return result("needs_you", `No fixed template is chosen for ${KIND_NAMES[r.kind]}.`);
   if (!settings.sender) return result("needs_you", "No sender email is chosen.");
@@ -92,6 +91,9 @@ export async function issueCertificate(r: IssueRequest, deps: IssueDeps): Promis
       const finished = rec.sheetDone && rec.emailState === "sent";
       return finished ? result("done", "", rec) : result("needs_you", "This certificate was deleted by an admin.", rec);
     }
+    // The email goes to the saved address, which can differ from the one just checked.
+    if (!emailAllowed(settings, rec.request.email)) return result("refused", notAllowed, rec);
+
     // An earlier call died between "sending" and the answer.
     if (rec.emailState === "sending") await save({ emailState: "unsure" });
 

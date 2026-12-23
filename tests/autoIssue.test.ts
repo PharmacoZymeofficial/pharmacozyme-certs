@@ -92,6 +92,14 @@ describe("refusing before anything is written", () => {
     expect(out.reason).not.toBe("");
     expect(t.w.calls).toEqual([]);
   });
+  it("test mode, when the saved email is not the one in the request", async () => {
+    t.w.outcome = "limit";
+    await t.run({ email: "real@example.com" }); // saved while live
+    t.w.settings = readSettings({ ...SETTINGS, mode: "test", testEmails: ["ayesha@example.com"] });
+    expect((await t.run()).status).toBe("refused");
+    expect(t.w.calls).toEqual(["claim"]);
+    expect(t.record().leaseUntil).toBe(0);
+  });
   it("a course that was never set up", async () => {
     t.w.missingList = true;
     expect((await t.run()).status).toBe("needs_you");
