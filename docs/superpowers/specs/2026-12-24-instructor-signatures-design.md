@@ -1,6 +1,6 @@
 # Easy instructor signatures: short design
 
-Date: 2026-12-24. Status: waiting for the owner's approval.
+Date: 2026-12-24. Status: approved by the owner on 2026-12-24.
 Adds to `2026-12-24-automatic-certificates-design.md`; everything there still holds.
 
 ## Why
