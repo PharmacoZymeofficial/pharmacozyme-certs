@@ -38,11 +38,17 @@ async function script(action: string, payload: Record<string, unknown>) {
   return res;
 }
 
-/** Draws one certificate the way automatic ones are drawn: anything doubtful stops it. Writes nothing. */
-export async function renderAutoCertificate(request: IssueRequest, certId: string, issueDate: string, templateId: string): Promise<Uint8Array> {
+/**
+ * Draws one certificate the way automatic ones are drawn: anything doubtful stops it. Writes nothing.
+ * `unsaved` is a signer to print instead of the stored one, for a sample before saving.
+ */
+export async function renderAutoCertificate(
+  request: IssueRequest, certId: string, issueDate: string, templateId: string,
+  unsaved?: { name: string; title: string; png: Uint8Array },
+): Promise<Uint8Array> {
   const [template, signer] = await Promise.all([
     getAdminDb().collection("certificateTemplates").doc(templateId).get(),
-    getSigner(request.signerId),
+    unsaved ?? getSigner(request.signerId),
   ]);
   const data = template.data();
   if (!data) throw new RenderProblem("The fixed template was deleted. Choose another.");
