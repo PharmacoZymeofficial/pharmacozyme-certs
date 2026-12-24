@@ -151,7 +151,7 @@ describe("the admin routes", () => {
       expect((await add(trick)).status, trick).toBe(400); // hidden, wide, Russian, stacked marks, digits
     }
     expect((await add("Dr. Zoë O'Neill-Khan (PharmD)")).status).toBe(200);
-    for (const same of ["Dr. Zoe O’Neill Khan (PharmD)", "Dr Álí", "Dr Ali’", "Dr & Ali"]) expect((await add(same)).status, same).toBe(409);
+    for (const same of ["Dr. Zoe O’Neill Khan (PharmD)", "Dr Álí", "Dr Ali’", "Dr & Ali", "Dr'Ali", "Dr A li", "Dr. Zoe ONeillKhan PharmD"]) expect((await add(same)).status, same).toBe(409);
     expect((await add("Dr. Old")).status).toBe(200); // removed before: may come back
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Old", title: "" }))).status).toBe(409);
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Ali", title: "" }))).status).toBe(200);
@@ -161,6 +161,9 @@ describe("the admin routes", () => {
     const r = await signersRoute.POST(req("POST", { name: "dr old", title: "", png: PICTURE }));
     expect(r.status).toBe(403);
     expect((await r.json()).error).toMatch(/was removed/);
+    for (const name of ["Dr'Old", "Dr O ld", "Dr Öld", "Dr Øld"]) {
+      expect((await signersRoute.POST(req("POST", { name, title: "", png: PICTURE }))).status, name).toBe(403);
+    }
     expect(h.fs.writes).toEqual([]);
   });
   it("does not let anyone type signature lines into the history", async () => {

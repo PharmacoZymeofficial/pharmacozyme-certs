@@ -51,8 +51,10 @@ export async function listSigners(): Promise<SignerSummary[]> {
   return (await allSigners()).filter((s) => !s.hidden).map(({ id, name, title, hasSignature }) => ({ id, name, title, hasSignature }));
 }
 
-/** Accents, apostrophes and "&" do not make a new name. */
-const sameKey = (name: string) => normalizeName(name.normalize("NFKD").replace(/\p{M}/gu, "").replace(/['’]/g, "").replace(/&/g, " "));
+const FOLD: Record<string, string> = { ø: "o", æ: "ae", ß: "ss", ð: "d", þ: "th" };
+/** Only the letters count, without titles: accents, spaces and signs do not make a new name. */
+const sameKey = (name: string) =>
+  normalizeName(name.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/[øæßðþ]/g, (c) => FOLD[c]).replace(/[’&]/g, " ")).replace(/ /g, "");
 
 /** Who already has this name: someone in the list, else someone removed from it. */
 export async function findByName(name: string, exceptId?: unknown): Promise<{ name: string; hidden: boolean } | null> {
