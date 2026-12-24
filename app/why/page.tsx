@@ -79,7 +79,7 @@ export default function WhyPage() {
             <div className="lg:col-span-5">
               <div className="-rotate-2 rounded-2xl bg-pz-solid-stage-card p-3 shadow-2xl ring-1 ring-pz-solid-stage-line transition-transform duration-500 hover:rotate-0 motion-reduce:transition-none">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/certificate-sample-course.jpg" alt="Sample PZ Academy certificate of completion" width={1400} height={990} className="block h-auto w-full rounded-lg" />
+                <img src="/certificate-sample-course-v2.jpg" alt="Sample PZ Academy certificate of completion" width={1400} height={990} className="block h-auto w-full rounded-lg" />
               </div>
               <p className="mt-3 text-center text-xs text-pz-stage-muted">Sample only: the name, signatures and numbers are placeholders.</p>
             </div>
