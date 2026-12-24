@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { logActivity } from "@/lib/activity";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin, requireSuperAdmin } from "@/lib/requireAdmin";
+import { normalizeName } from "@/lib/nameMatch";
+import type { SessionPayload } from "@/lib/session";
 import { SIGNERS, checkSignaturePng, getSigner, listSigners } from "@/lib/auto/signers";
 import { cleanText, isSafeId } from "@/lib/auto/types";
 
 const no = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+/** Who did what, for the History page. Never the picture. */
+const writeDown = (who: SessionPayload, details: string) =>
+  logActivity({ type: "signature_changed", adminName: who.displayName, adminEmail: who.email, count: 1, details });
 
 /** The list, or with ?id= one signature picture for the admin's own preview. */
 export async function GET(request: NextRequest) {
@@ -20,12 +27,19 @@ export async function GET(request: NextRequest) {
   });
 }
 
-/** Adds a signer, or with an id changes one. The picture may be left out when changing. */
+/**
+ * Adds a signer, or with an id changes one. The picture may be left out when changing.
+ * Every admin may add; only the main admin may change, so nobody swaps a signature in use.
+ */
 export async function POST(request: NextRequest) {
-  const guard = await requireSuperAdmin(request);
+  const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
 
   const body = (await request.json().catch(() => null)) as { id?: unknown; name?: unknown; title?: unknown; png?: unknown } | null;
+  if (body?.id !== undefined) {
+    const main = await requireSuperAdmin(request);
+    if (!main.ok) return main.response;
+  }
   const name = cleanText(body?.name);
   const title = cleanText(body?.title);
   if (!name || name.length > 120 || title.length > 120) return no("Write the mentor's name (and keep it short).");
@@ -36,15 +50,20 @@ export async function POST(request: NextRequest) {
     if (problem) return no(problem);
   }
 
+  const same = (await listSigners()).find((s) => s.id !== body?.id && normalizeName(s.name) === normalizeName(name));
+  if (same) return no(`${same.name} is already in the list.`, 409);
+
   const col = getAdminDb().collection(SIGNERS);
   const fields = { name, title, ...(png ? { pngBase64: png } : {}), updatedAt: new Date().toISOString() };
   if (body?.id !== undefined) {
     if (!isSafeId(body.id) || !(await col.doc(body.id).get()).exists) return no("That mentor was not found.", 404);
     await col.doc(body.id).update(fields);
+    await writeDown(guard.session, png ? `Changed the signature of ${name}` : `Changed the details of ${name}`);
     return NextResponse.json({ id: body.id });
   }
   if (!png) return no("Add the signature picture.");
   const ref = await col.add({ ...fields, hidden: false, createdAt: fields.updatedAt });
+  await writeDown(guard.session, `Added ${name} and their signature`);
   return NextResponse.json({ id: ref.id });
 }
 
@@ -56,7 +75,9 @@ export async function DELETE(request: NextRequest) {
   const id = new URL(request.url).searchParams.get("id");
   if (!isSafeId(id)) return no("That mentor was not found.", 404);
   const ref = getAdminDb().collection(SIGNERS).doc(id);
-  if (!(await ref.get()).exists) return no("That mentor was not found.", 404);
+  const signer = (await ref.get()).data();
+  if (!signer) return no("That mentor was not found.", 404);
   await ref.update({ hidden: true });
+  await writeDown(guard.session, `Removed ${signer.name}`);
   return NextResponse.json({ ok: true });
 }

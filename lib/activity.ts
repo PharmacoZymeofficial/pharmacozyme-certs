@@ -1,7 +1,7 @@
 import { getAdminDb } from "@/lib/firebase.admin";
 
 export async function logActivity(params: {
-  type: "cert_generated" | "email_sent" | "email_scheduled";
+  type: "cert_generated" | "email_sent" | "email_scheduled" | "signature_changed";
   adminName: string;
   adminEmail: string;
   databaseId?: string;

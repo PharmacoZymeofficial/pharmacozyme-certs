@@ -6,8 +6,8 @@ vi.mock("@/lib/firebase.admin", () => ({ getAdminDb: () => h.fs.db }));
 vi.mock("@/lib/requireAdmin", () => {
   const no = (status: number) => ({ ok: false, response: Response.json({ error: "no" }, { status }) });
   return {
-    requireAdmin: async () => (h.role ? { ok: true, session: { role: h.role } } : no(401)),
-    requireSuperAdmin: async () => (h.role === "super_admin" ? { ok: true, session: { role: h.role } } : no(h.role ? 403 : 401)),
+    requireAdmin: async () => (h.role ? { ok: true, session: { role: h.role, displayName: "Sana", email: "sana@example.com" } } : no(401)),
+    requireSuperAdmin: async () => (h.role === "super_admin" ? { ok: true, session: { role: h.role, displayName: "Sana", email: "sana@example.com" } } : no(h.role ? 403 : 401)),
   };
 });
 
@@ -25,6 +25,7 @@ function png(w = 300, height = 100, size = 200): Uint8Array {
 }
 const req = (method: string, body?: unknown, query = "") =>
   new Request(`http://x/api${query}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }) as unknown as NextRequest;
+const PICTURE = Buffer.from(png()).toString("base64");
 const box = (sourceField: string) => ({ id: sourceField, text: "", x: 1, y: 1, sourceField });
 const SENDER = "info@pzacademy.pharmacozyme.com";
 
@@ -118,12 +119,42 @@ describe("the admin routes", () => {
     expect((await put({ mode: "live", sender: "" })).status).toBe(400);
     expect((await put({ mode: "live", sender: "me@gmail.com" })).status).toBe(400);
   });
-  it("lets only the super admin change anything", async () => {
+  it("lets only the super admin change what is there", async () => {
     h.role = "admin";
     expect((await put({})).status).toBe(403);
-    expect((await signersRoute.POST(req("POST", { name: "X", title: "", png: "" }))).status).toBe(403);
+    const before = structuredClone(h.fs.docs.get("certSigners/s1"));
+    expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr Ali", title: "", png: PICTURE }))).status).toBe(403);
+    expect((await signersRoute.POST(req("POST", { id: null, name: "Dr New", title: "", png: PICTURE }))).status).toBe(403);
     expect((await signersRoute.DELETE(req("DELETE", undefined, "?id=s1"))).status).toBe(403);
     expect((await settingsRoute.GET(req("GET"))).status).toBe(200);
+    expect(h.fs.docs.get("certSigners/s1")).toEqual(before);
+    expect(h.fs.writes).toEqual([]);
+  });
+  it("lets staff add a mentor", async () => {
+    h.role = "admin";
+    expect((await signersRoute.POST(req("POST", { name: "Dr New", title: "", png: PICTURE }))).status).toBe(200);
+    expect((await listSigners()).map((s) => s.name)).toEqual(["Dr Ali", "Dr New"]);
+  });
+  it("does not add the same mentor twice", async () => {
+    const add = (name: string) => signersRoute.POST(req("POST", { name, title: "", png: PICTURE }));
+    const again = await add("dr. ALI");
+    expect(again.status).toBe(409);
+    expect((await again.json()).error).toMatch(/already in the list/);
+    expect((await add("Dr. Old")).status).toBe(200); // removed before: may come back
+    expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Old", title: "" }))).status).toBe(409);
+    expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Ali", title: "" }))).status).toBe(200);
+  });
+  it("writes down who added, changed or removed a signature, never the picture", async () => {
+    await signersRoute.POST(req("POST", { name: "Dr New", title: "", png: PICTURE }));
+    await signersRoute.POST(req("POST", { id: "s1", name: "Dr Ali", title: "Lead" }));
+    await signersRoute.POST(req("POST", { id: "s1", name: "Dr Ali", title: "Lead", png: PICTURE }));
+    await signersRoute.DELETE(req("DELETE", undefined, "?id=s1"));
+    const logs = [...h.fs.docs].filter(([k]) => k.startsWith("activity_logs/")).map(([, v]) => v);
+    expect(logs.map((l) => l.details)).toEqual([
+      "Added Dr New and their signature", "Changed the details of Dr Ali", "Changed the signature of Dr Ali", "Removed Dr Ali",
+    ]);
+    for (const l of logs) expect(l).toMatchObject({ type: "signature_changed", adminName: "Sana", adminEmail: "sana@example.com", count: 1 });
+    expect(JSON.stringify(logs)).not.toContain(PICTURE.slice(0, 20));
   });
   it("shows nothing to someone who is not signed in", async () => {
     h.role = null;

@@ -1,4 +1,5 @@
 import { getAdminDb } from "@/lib/firebase.admin";
+import { MAX_SIGNATURE_BYTES } from "@/lib/auto/cleanSignature";
 
 /**
  * Mentors' stored signatures. A signature can be misused, so the picture leaves
@@ -7,14 +8,13 @@ import { getAdminDb } from "@/lib/firebase.admin";
 export interface SignerSummary { id: string; name: string; title: string; hasSignature: boolean }
 
 export const SIGNERS = "certSigners";
-const MAX_BYTES = 300 * 1024;
 const MAX_SIDE = 3000;
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** What is wrong with an uploaded signature, in plain words. null = fine. */
 export function checkSignaturePng(bytes: Uint8Array): string | null {
   if (bytes.length < 33 || PNG_MAGIC.some((b, i) => bytes[i] !== b)) return "The signature must be a PNG picture.";
-  if (bytes.length > MAX_BYTES) return "The signature is too big. Keep it under 300 KB.";
+  if (bytes.length > MAX_SIGNATURE_BYTES) return "The signature is too big. Keep it under 300 KB.";
   const view = new DataView(bytes.buffer, bytes.byteOffset);
   const [w, h] = [view.getUint32(16), view.getUint32(20)];
   if (!w || !h) return "The signature picture is damaged.";
