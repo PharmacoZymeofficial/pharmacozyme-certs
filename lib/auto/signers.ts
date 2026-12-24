@@ -10,6 +10,8 @@ export interface SignerSummary { id: string; name: string; title: string; hasSig
 
 export const SIGNERS = "certSigners";
 const MAX_SIDE = 3000;
+/** The only parts a plain picture needs. Text and animation parts are refused. */
+const PNG_PARTS = new Set(["IHDR", "PLTE", "tRNS", "IDAT", "IEND", "pHYs", "gAMA", "sRGB", "cHRM", "sBIT", "bKGD"]);
 const MAX_PIXELS = 4_000_000; // the form sends at most 900 x 600
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -26,9 +28,9 @@ export function checkSignaturePng(bytes: Uint8Array): string | null {
   for (let at = 8, first = true; at + 12 <= bytes.length; first = false) {
     const length = view.getUint32(at);
     const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
-    if (first !== (type === "IHDR") || (first && length !== 13) || ["acTL", "fcTL", "fdAT"].includes(type)) break;
+    if (first !== (type === "IHDR") || (first && length !== 13) || !PNG_PARTS.has(type)) break;
     at += 12 + length;
-    if (type === "IEND" && at === bytes.length) return null;
+    if (type === "IEND") return length === 0 && at === bytes.length ? null : "The signature picture is damaged.";
   }
   return "The signature picture is damaged.";
 }
@@ -49,9 +51,12 @@ export async function listSigners(): Promise<SignerSummary[]> {
   return (await allSigners()).filter((s) => !s.hidden).map(({ id, name, title, hasSignature }) => ({ id, name, title, hasSignature }));
 }
 
+/** Accents, apostrophes and "&" do not make a new name. */
+const sameKey = (name: string) => normalizeName(name.normalize("NFKD").replace(/\p{M}/gu, "").replace(/['’]/g, "").replace(/&/g, " "));
+
 /** Who already has this name: someone in the list, else someone removed from it. */
 export async function findByName(name: string, exceptId?: unknown): Promise<{ name: string; hidden: boolean } | null> {
-  const hits = (await allSigners()).filter((s) => s.id !== exceptId && normalizeName(s.name) === normalizeName(name));
+  const hits = (await allSigners()).filter((s) => s.id !== exceptId && sameKey(s.name) === sameKey(name));
   return hits.find((s) => !s.hidden) ?? hits[0] ?? null;
 }
 

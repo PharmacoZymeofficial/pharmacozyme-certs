@@ -73,6 +73,8 @@ describe("signatures", () => {
     ["a file cut off in the middle", png().slice(0, 150)],
     ["too many pixels in all", png(2900, 2900)],
     ["a second, hidden size", png(300, 100, 200, [pngChunk("IHDR", Buffer.alloc(13, 0x7f))])],
+    ["hidden text before the end", new Uint8Array(Buffer.concat([png().slice(0, -12), pngChunk("iTXt", Buffer.from("x")), pngChunk("IEND")]))],
+    ["an end that is not empty", new Uint8Array(Buffer.concat([png().slice(0, -12), pngChunk("IEND", Buffer.from("x"))]))],
     ["a moving picture", png(300, 100, 200, [pngChunk("acTL", Buffer.alloc(8))])],
   ])("refuses %s", (_w, bytes) => { expect(checkSignaturePng(bytes)).toEqual(expect.any(String)); });
 
@@ -149,6 +151,7 @@ describe("the admin routes", () => {
       expect((await add(trick)).status, trick).toBe(400); // hidden, wide, Russian, stacked marks, digits
     }
     expect((await add("Dr. Zoë O'Neill-Khan (PharmD)")).status).toBe(200);
+    for (const same of ["Dr. Zoe O’Neill Khan (PharmD)", "Dr Álí", "Dr Ali’", "Dr & Ali"]) expect((await add(same)).status, same).toBe(409);
     expect((await add("Dr. Old")).status).toBe(200); // removed before: may come back
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Old", title: "" }))).status).toBe(409);
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Ali", title: "" }))).status).toBe(200);
