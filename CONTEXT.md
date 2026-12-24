@@ -419,5 +419,8 @@ PZ Academy tells this app who finished; this app makes the certificate, saves it
 - One template per kind of certificate (`slots`). The details a template can print are `AUTO_FIELDS` in `lib/auto/kinds.ts`, which is safe to import in the browser; `lib/auto/types.ts` is not.
 - Automatic details are on the participant as `autoFields` and `signerId`, not `customFields`, because a Sheet sync replaces `customFields`. Use `boundValues(participant)` to read both.
 - Signatures are in `certSigners`, reachable only through the admin route. Never return `pngBase64` from anywhere else.
+- Any admin can add a mentor; only the super admin can change, remove or bring one back. Each of these writes a `signature_changed` line to `activity_logs`, from the server only.
+- A signature photo is cleaned in the browser (`lib/auto/cleanSignature.ts`, `components/admin/automatic/readSignature.ts`); the photo itself is never uploaded. `POST /api/admin/auto/signers/sample` draws the sample and saves nothing.
+- `/admin/automatic?add=<name>` opens the form with the name filled in, for PZ Academy's "Add signature" button (plan 2).
 - Sheets for automatic lists are made by `prepareAutoSheet` in `apps-script.js` and are never shared by link. `createNewSheet` (lists made by hand) still shares by link with edit rights.
 - `apps-script.js` must be redeployed by hand after changes, at the same address.

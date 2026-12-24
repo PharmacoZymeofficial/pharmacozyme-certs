@@ -14,6 +14,7 @@ vi.mock("@/lib/requireAdmin", () => {
 import { emailAllowed, readSettings } from "@/lib/auto/settings";
 import { checkSignaturePng, getSigner, listSigners } from "@/lib/auto/signers";
 import * as settingsRoute from "@/app/api/admin/auto/settings/route";
+import * as logsRoute from "@/app/api/activity-logs/route";
 import * as signersRoute from "@/app/api/admin/auto/signers/route";
 import type { NextRequest } from "next/server";
 
@@ -140,9 +141,24 @@ describe("the admin routes", () => {
     const again = await add("dr. ALI");
     expect(again.status).toBe(409);
     expect((await again.json()).error).toMatch(/already in the list/);
+    expect((await add("Dr\u200b Al\u200bi")).status).toBe(409); // hidden characters
+    expect((await add("Dr Ａli")).status).toBe(409); // wide letter A
     expect((await add("Dr. Old")).status).toBe(200); // removed before: may come back
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Old", title: "" }))).status).toBe(409);
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Ali", title: "" }))).status).toBe(200);
+  });
+  it("does not let staff bring back a mentor the main admin removed", async () => {
+    h.role = "admin";
+    const r = await signersRoute.POST(req("POST", { name: "dr old", title: "", png: PICTURE }));
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toMatch(/was removed/);
+    expect(h.fs.writes).toEqual([]);
+  });
+  it("does not let anyone type signature lines into the history", async () => {
+    const log = (type: string) => logsRoute.POST(req("POST", { type, count: 1, details: "x" }));
+    expect((await log("signature_changed")).status).toBe(400);
+    expect((await log("email_sent")).status).toBe(200);
+    expect(h.fs.writes).toHaveLength(1);
   });
   it("writes down who added, changed or removed a signature, never the picture", async () => {
     await signersRoute.POST(req("POST", { name: "Dr New", title: "", png: PICTURE }));

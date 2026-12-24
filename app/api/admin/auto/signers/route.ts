@@ -2,9 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { logActivity } from "@/lib/activity";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin, requireSuperAdmin } from "@/lib/requireAdmin";
-import { normalizeName } from "@/lib/nameMatch";
 import type { SessionPayload } from "@/lib/session";
-import { SIGNERS, checkSignaturePng, getSigner, listSigners } from "@/lib/auto/signers";
+import { SIGNERS, checkSignaturePng, findByName, getSigner, listSigners } from "@/lib/auto/signers";
 import { cleanText, isSafeId } from "@/lib/auto/types";
 
 const no = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -50,8 +49,9 @@ export async function POST(request: NextRequest) {
     if (problem) return no(problem);
   }
 
-  const same = (await listSigners()).find((s) => s.id !== body?.id && normalizeName(s.name) === normalizeName(name));
-  if (same) return no(`${same.name} is already in the list.`, 409);
+  const same = await findByName(name, body?.id);
+  if (same && !same.hidden) return no(`${same.name} is already in the list.`, 409);
+  if (same && guard.session.role !== "super_admin") return no(`${same.name} was removed. Only the main admin can add them again.`, 403);
 
   const col = getAdminDb().collection(SIGNERS);
   const fields = { name, title, ...(png ? { pngBase64: png } : {}), updatedAt: new Date().toISOString() };

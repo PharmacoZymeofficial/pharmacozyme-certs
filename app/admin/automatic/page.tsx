@@ -83,7 +83,7 @@ export default function AutomaticPage() {
       {!data && !failed && <p className="text-sm text-on-surface-variant" role="status">Loading…</p>}
       {data && (
         <div className="max-w-3xl space-y-6">
-          {!canEdit && <p className="rounded-xl bg-yellow-50 border border-yellow-200 p-4 text-sm text-yellow-800">Only the main admin can change these settings.</p>}
+          {!canEdit && <p className="rounded-xl bg-yellow-50 border border-yellow-200 p-4 text-sm text-yellow-800">You can add a mentor and their signature. Only the main admin can change the rest.</p>}
           <SignersCard signers={data.signers} canEdit={canEdit} reload={load} />
           <TemplatesCard settings={data.settings} templates={data.templates} canEdit={canEdit} saving={saving} save={save} />
           <SendingCard settings={data.settings} senders={data.senders} canEdit={canEdit} saving={saving} save={save} />

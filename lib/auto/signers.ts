@@ -1,5 +1,6 @@
 import { getAdminDb } from "@/lib/firebase.admin";
 import { MAX_SIGNATURE_BYTES } from "@/lib/auto/cleanSignature";
+import { normalizeName } from "@/lib/nameMatch";
 
 /**
  * Mentors' stored signatures. A signature can be misused, so the picture leaves
@@ -24,12 +25,24 @@ export function checkSignaturePng(bytes: Uint8Array): string | null {
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 
-export async function listSigners(): Promise<SignerSummary[]> {
+async function allSigners(): Promise<(SignerSummary & { hidden: boolean })[]> {
   const snap = await getAdminDb().collection(SIGNERS).get();
   return snap.docs
-    .filter((d) => d.data().hidden !== true)
-    .map((d) => ({ id: d.id, name: text(d.data().name), title: text(d.data().title), hasSignature: !!text(d.data().pngBase64) }))
+    .map((d) => ({ id: d.id, name: text(d.data().name), title: text(d.data().title), hasSignature: !!text(d.data().pngBase64), hidden: d.data().hidden === true }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function listSigners(): Promise<SignerSummary[]> {
+  return (await allSigners()).filter((s) => !s.hidden).map(({ id, name, title, hasSignature }) => ({ id, name, title, hasSignature }));
+}
+
+/** Hidden characters and look-alike widths do not make a new name. */
+const sameKey = (name: string) => normalizeName(name.normalize("NFKC").replace(/\p{Cf}/gu, ""));
+
+/** Who already has this name: someone in the list, else someone removed from it. */
+export async function findByName(name: string, exceptId?: unknown): Promise<{ name: string; hidden: boolean } | null> {
+  const hits = (await allSigners()).filter((s) => s.id !== exceptId && sameKey(s.name) === sameKey(name));
+  return hits.find((s) => !s.hidden) ?? hits[0] ?? null;
 }
 
 /** Hidden signers are still found: certificates they signed can be made again. */

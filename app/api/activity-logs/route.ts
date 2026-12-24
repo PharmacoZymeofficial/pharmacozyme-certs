@@ -32,6 +32,10 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { type, databaseId, databaseName, count, details } = body;
+    // What the pages report themselves. Signature changes are written by the server only.
+    if (!["cert_generated", "email_sent", "email_scheduled"].includes(type)) {
+      return NextResponse.json({ error: "Unknown type" }, { status: 400 });
+    }
 
     // Identity comes from the verified session, never from the request body —
     // otherwise the audit log is trivially forgeable.

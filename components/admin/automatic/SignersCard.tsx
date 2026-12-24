@@ -3,49 +3,24 @@
 import { useState } from "react";
 import { useToast } from "@/components/Toast";
 import { useConfirm } from "@/components/ConfirmModal";
-import { buttonClass, cardClass, inputClass, labelClass, type SignerSummary } from "./types";
+import SignerForm from "./SignerForm";
+import { cardClass, type SignerSummary } from "./types";
 
-const readBase64 = (file: File) =>
-  new Promise<string>((ok, no) => {
-    const r = new FileReader();
-    r.onload = () => ok(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => no(r.error);
-    r.readAsDataURL(file);
-  });
-
-const EMPTY = { id: "", name: "", title: "" };
+/** PZ Academy's "Add signature" button opens this page with ?add=<name>. Only rendered in the browser. */
+const askedName = () => (new URLSearchParams(window.location.search).get("add") ?? "").trim().slice(0, 120);
 
 export default function SignersCard({ signers, canEdit, reload }: { signers: SignerSummary[]; canEdit: boolean; reload: () => Promise<void> }) {
   const toast = useToast();
   const confirm = useConfirm();
-  const [form, setForm] = useState(EMPTY);
-  const [file, setFile] = useState<File | null>(null);
-  const [fileKey, setFileKey] = useState(0);
-  const [version, setVersion] = useState(0); // a new picture must replace the shown one
-  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<SignerSummary | null>(null);
+  const [asked, setAsked] = useState(askedName);
+  const [version, setVersion] = useState(0); // a new picture must replace the shown one, and a saved form starts empty
 
-  const reset = () => { setForm(EMPTY); setFile(null); setFileKey((k) => k + 1); };
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const res = await fetch("/api/admin/auto/signers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...(form.id ? { id: form.id } : {}), name: form.name, title: form.title, ...(file ? { png: await readBase64(file) } : {}) }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) return toast.error(data.error || "The signature was not saved.");
-      toast.success("Signature saved");
-      reset();
-      setVersion((v) => v + 1);
-      await reload();
-    } catch {
-      toast.error("The signature was not saved. Try again.");
-    } finally {
-      setBusy(false);
-    }
+  const saved = () => {
+    setEditing(null);
+    setAsked("");
+    setVersion((v) => v + 1);
+    void reload();
   };
 
   const hide = async (s: SignerSummary) => {
@@ -57,7 +32,7 @@ export default function SignersCard({ signers, canEdit, reload }: { signers: Sig
     if (!ok) return;
     const res = await fetch(`/api/admin/auto/signers?id=${encodeURIComponent(s.id)}`, { method: "DELETE" }).catch(() => null);
     if (!res?.ok) return toast.error("The signature was not removed.");
-    if (form.id === s.id) reset();
+    if (editing?.id === s.id) setEditing(null);
     await reload();
   };
 
@@ -87,7 +62,7 @@ export default function SignersCard({ signers, canEdit, reload }: { signers: Sig
             </div>
             {canEdit && (
               <div className="flex gap-2">
-                <button type="button" onClick={() => { setForm({ id: s.id, name: s.name, title: s.title }); setFile(null); setFileKey((k) => k + 1); }}
+                <button type="button" onClick={() => setEditing(s)}
                   className="px-3 py-2 text-xs font-medium rounded-lg border border-green-200 text-brand-grass-green hover:bg-green-50">Change</button>
                 <button type="button" onClick={() => hide(s)}
                   className="px-3 py-2 text-xs font-medium rounded-lg border border-red-200 text-red-600 hover:bg-red-50">Remove</button>
@@ -97,32 +72,7 @@ export default function SignersCard({ signers, canEdit, reload }: { signers: Sig
         ))}
       </ul>
 
-      {canEdit && (
-        <form onSubmit={save} className="p-4 sm:p-6 border-t border-green-50 space-y-4 bg-green-50/30">
-          <p className="font-bold text-sm text-brand-dark-green">{form.id ? "Change this mentor" : "Add a mentor"}</p>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="signer-name" className={labelClass}>Name on the certificate</label>
-              <input id="signer-name" required maxLength={120} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputClass} placeholder="Dr. Name" />
-            </div>
-            <div>
-              <label htmlFor="signer-title" className={labelClass}>Title (optional)</label>
-              <input id="signer-title" maxLength={120} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className={inputClass} placeholder="Lead Mentor" />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="signer-file" className={labelClass}>Signature picture</label>
-            <input key={fileKey} id="signer-file" type="file" accept="image/png" required={!form.id} onChange={(e) => setFile(e.target.files?.[0] ?? null)} className={inputClass} />
-            <p className="text-xs text-on-surface-variant mt-1">
-              PNG with a see-through background, under 300 KB.{form.id ? " Leave empty to keep the current one." : ""}
-            </p>
-          </div>
-          <div className="flex gap-3">
-            <button type="submit" disabled={busy} className={buttonClass}>{busy ? "Saving…" : "Save"}</button>
-            {form.id && <button type="button" onClick={reset} className="px-4 text-sm text-on-surface-variant hover:underline">Cancel</button>}
-          </div>
-        </form>
-      )}
+      <SignerForm key={`${editing?.id ?? "new"}-${version}`} editing={editing} askedName={asked} onSaved={saved} onCancel={() => setEditing(null)} />
     </section>
   );
 }
