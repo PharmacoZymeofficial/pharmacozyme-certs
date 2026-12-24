@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { NextRequest } from "next/server";
 import { fakeFirestore } from "./helpers/fakeFirestore";
+import { fakePng } from "./helpers/fakePng";
 
 const h = vi.hoisted(() => ({
   fs: null as unknown as ReturnType<typeof import("./helpers/fakeFirestore").fakeFirestore>,
@@ -25,9 +26,7 @@ vi.mock("@/lib/certificateRender", () => {
 
 import { POST } from "@/app/api/admin/auto/signers/sample/route";
 
-const png = Buffer.alloc(200);
-Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png);
-png.writeUInt32BE(300, 16); png.writeUInt32BE(100, 20);
+const png = Buffer.from(fakePng());
 const PICTURE = png.toString("base64");
 const box = (sourceField: string) => ({ id: sourceField, text: "", x: 1, y: 1, sourceField });
 const sample = (body: unknown) => POST(new Request("http://x/api", { method: "POST", body: JSON.stringify(body) }) as unknown as NextRequest);

@@ -3,7 +3,7 @@ import { RenderProblem } from "@/lib/certificateRender";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { renderAutoCertificate } from "@/lib/auto/issueDeps";
 import { getAutoSettings } from "@/lib/auto/settings";
-import { checkSignaturePng, getSigner } from "@/lib/auto/signers";
+import { checkSignaturePng, getSigner, isPlainName } from "@/lib/auto/signers";
 import { AUTO_KINDS, SAMPLE_VALUES, cleanText, isSafeId, issueDateText, type IssueRequest } from "@/lib/auto/types";
 
 export const maxDuration = 60;
@@ -16,9 +16,10 @@ export async function POST(request: NextRequest) {
   if (!guard.ok) return guard.response;
 
   const body = (await request.json().catch(() => null)) as { id?: unknown; name?: unknown; title?: unknown; png?: unknown } | null;
-  const name = cleanText(body?.name);
+  const name = cleanText(body?.name).normalize("NFC");
   const title = cleanText(body?.title);
   if (!name || name.length > 120 || title.length > 120) return no("Write the mentor's name (and keep it short).");
+  if (!isPlainName(name)) return no("Write the name in plain English letters.");
 
   let png: Uint8Array | null = null;
   if (typeof body?.png === "string" && body.png) {

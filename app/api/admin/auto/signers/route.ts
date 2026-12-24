@@ -3,7 +3,7 @@ import { logActivity } from "@/lib/activity";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin, requireSuperAdmin } from "@/lib/requireAdmin";
 import type { SessionPayload } from "@/lib/session";
-import { SIGNERS, checkSignaturePng, findByName, getSigner, listSigners } from "@/lib/auto/signers";
+import { SIGNERS, checkSignaturePng, findByName, getSigner, isPlainName, listSigners } from "@/lib/auto/signers";
 import { cleanText, isSafeId } from "@/lib/auto/types";
 
 const no = (error: string, status = 400) => NextResponse.json({ error }, { status });
@@ -39,9 +39,10 @@ export async function POST(request: NextRequest) {
     const main = await requireSuperAdmin(request);
     if (!main.ok) return main.response;
   }
-  const name = cleanText(body?.name);
+  const name = cleanText(body?.name).normalize("NFC");
   const title = cleanText(body?.title);
   if (!name || name.length > 120 || title.length > 120) return no("Write the mentor's name (and keep it short).");
+  if (!isPlainName(name)) return no("Write the name in plain English letters.");
 
   const png = typeof body?.png === "string" && body.png ? body.png : null;
   if (png) {

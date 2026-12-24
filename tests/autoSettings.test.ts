@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fakeFirestore } from "./helpers/fakeFirestore";
+import { fakePng as png, pngChunk } from "./helpers/fakePng";
+import { SAMPLE_SIGNATURE_PNG } from "@/lib/auto/samplePng";
 
 const h = vi.hoisted(() => ({ fs: null as unknown as ReturnType<typeof import("./helpers/fakeFirestore").fakeFirestore>, role: "super_admin" as string | null }));
 vi.mock("@/lib/firebase.admin", () => ({ getAdminDb: () => h.fs.db }));
@@ -19,11 +21,6 @@ import * as signersRoute from "@/app/api/admin/auto/signers/route";
 import type { NextRequest } from "next/server";
 
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-function png(w = 300, height = 100, size = 200): Uint8Array {
-  const b = Buffer.alloc(size);
-  Buffer.from(PNG).copy(b); b.writeUInt32BE(13, 8); b.write("IHDR", 12, "latin1"); b.writeUInt32BE(w, 16); b.writeUInt32BE(height, 20);
-  return new Uint8Array(b);
-}
 const req = (method: string, body?: unknown, query = "") =>
   new Request(`http://x/api${query}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) }) as unknown as NextRequest;
 const PICTURE = Buffer.from(png()).toString("base64");
@@ -63,13 +60,20 @@ describe("emailAllowed", () => {
 });
 
 describe("signatures", () => {
-  it("accepts a small PNG", () => { expect(checkSignaturePng(png())).toBeNull(); });
+  it("accepts a small PNG", () => {
+    expect(checkSignaturePng(png())).toBeNull();
+    expect(checkSignaturePng(new Uint8Array(Buffer.from(SAMPLE_SIGNATURE_PNG, "base64")))).toBeNull();
+  });
   it.each([
     ["a JPEG", new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new Array(60).fill(0)])],
     ["a file over 300 KB", png(300, 100, 300 * 1024 + 1)],
     ["a picture over 3000 pixels", png(3001, 100)],
     ["an empty picture", png(0, 100)],
     ["a cut-off file", new Uint8Array(PNG)],
+    ["a file cut off in the middle", png().slice(0, 150)],
+    ["too many pixels in all", png(2900, 2900)],
+    ["a second, hidden size", png(300, 100, 200, [pngChunk("IHDR", Buffer.alloc(13, 0x7f))])],
+    ["a moving picture", png(300, 100, 200, [pngChunk("acTL", Buffer.alloc(8))])],
   ])("refuses %s", (_w, bytes) => { expect(checkSignaturePng(bytes)).toEqual(expect.any(String)); });
 
   it("lists people without their signature picture or hidden ones", async () => {
@@ -141,8 +145,10 @@ describe("the admin routes", () => {
     const again = await add("dr. ALI");
     expect(again.status).toBe(409);
     expect((await again.json()).error).toMatch(/already in the list/);
-    expect((await add("Dr\u200b Al\u200bi")).status).toBe(409); // hidden characters
-    expect((await add("Dr Ａli")).status).toBe(409); // wide letter A
+    for (const trick of ["Dr\u200b Al\u200bi", "Dr Ａli", "Dr \u0410li", "Dr Ali\u0301\u034f", "Dr Ali 2"]) {
+      expect((await add(trick)).status, trick).toBe(400); // hidden, wide, Russian, stacked marks, digits
+    }
+    expect((await add("Dr. Zoë O'Neill-Khan (PharmD)")).status).toBe(200);
     expect((await add("Dr. Old")).status).toBe(200); // removed before: may come back
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Old", title: "" }))).status).toBe(409);
     expect((await signersRoute.POST(req("POST", { id: "s1", name: "Dr. Ali", title: "" }))).status).toBe(200);

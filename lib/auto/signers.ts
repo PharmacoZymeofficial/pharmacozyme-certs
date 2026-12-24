@@ -10,6 +10,7 @@ export interface SignerSummary { id: string; name: string; title: string; hasSig
 
 export const SIGNERS = "certSigners";
 const MAX_SIDE = 3000;
+const MAX_PIXELS = 4_000_000; // the form sends at most 900 x 600
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** What is wrong with an uploaded signature, in plain words. null = fine. */
@@ -19,9 +20,21 @@ export function checkSignaturePng(bytes: Uint8Array): string | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset);
   const [w, h] = [view.getUint32(16), view.getUint32(20)];
   if (!w || !h) return "The signature picture is damaged.";
-  if (w > MAX_SIDE || h > MAX_SIDE) return "The signature is too large. Keep each side under 3000 pixels.";
-  return null;
+  if (w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) return "The signature is too large. Use a smaller picture.";
+
+  // Walk the parts of the file: the size checked above must be the only one in it.
+  for (let at = 8, first = true; at + 12 <= bytes.length; first = false) {
+    const length = view.getUint32(at);
+    const type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+    if (first !== (type === "IHDR") || (first && length !== 13) || ["acTL", "fcTL", "fdAT"].includes(type)) break;
+    at += 12 + length;
+    if (type === "IEND" && at === bytes.length) return null;
+  }
+  return "The signature picture is damaged.";
 }
+
+/** Plain Latin letters only: the fonts print nothing else, and look-alike letters could pose as another mentor. */
+export const isPlainName = (name: string) => /^[A-Za-zÀ-ÖØ-öø-ÿ .,'’()&-]+$/.test(name);
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -36,12 +49,9 @@ export async function listSigners(): Promise<SignerSummary[]> {
   return (await allSigners()).filter((s) => !s.hidden).map(({ id, name, title, hasSignature }) => ({ id, name, title, hasSignature }));
 }
 
-/** Hidden characters and look-alike widths do not make a new name. */
-const sameKey = (name: string) => normalizeName(name.normalize("NFKC").replace(/\p{Cf}/gu, ""));
-
 /** Who already has this name: someone in the list, else someone removed from it. */
 export async function findByName(name: string, exceptId?: unknown): Promise<{ name: string; hidden: boolean } | null> {
-  const hits = (await allSigners()).filter((s) => s.id !== exceptId && sameKey(s.name) === sameKey(name));
+  const hits = (await allSigners()).filter((s) => s.id !== exceptId && normalizeName(s.name) === normalizeName(name));
   return hits.find((s) => !s.hidden) ?? hits[0] ?? null;
 }
 
