@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
-import ProofStrip from "@/components/ui/ProofStrip";
 import FindCertificate from "./FindCertificate";
 import PortalHero, { HeroView } from "./PortalHero";
 
@@ -23,12 +22,10 @@ export default function PortalPage({ category, title }: Props) {
           <PortalHero title={title} />
         </Suspense>
 
-        <div className="mx-auto max-w-[1320px] px-4 sm:px-6 pt-6 sm:pt-10 pb-16 sm:pb-24">
+        <div id="find" className="mx-auto max-w-[1320px] scroll-mt-20 px-4 sm:px-6 pt-6 sm:pt-10 pb-16 sm:pb-24">
           <Suspense fallback={<DeskSkeleton />}>
             <FindCertificate category={category} />
           </Suspense>
-          {/* Phones have no room for this in the hero. */}
-          <ProofStrip className="mt-12 border-t border-pz-border pt-8 sm:hidden" />
         </div>
       </main>
       <Footer />

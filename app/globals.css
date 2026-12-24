@@ -140,6 +140,15 @@
 .pz-stamp { animation: pzStamp 450ms cubic-bezier(.2, 1.5, .4, 1) both; }
 .pz-draw { stroke-dasharray: 1; animation: pzDraw 320ms ease-out both; }
 
+/* Phones have no mouse to move the certificate, so it breathes by itself. */
+@keyframes pzFloat {
+  0%, 100% { transform: rotateY(-5deg) rotateX(2deg); }
+  50% { transform: rotateY(5deg) rotateX(-1deg) translateY(-6px); }
+}
+@media (hover: none) and (prefers-reduced-motion: no-preference) {
+  .pz-float { animation: pzFloat 7s ease-in-out infinite; }
+}
+
 /* One line of light passing down a certificate, like a scanner. */
 .pz-scan {
   position: absolute; inset: 0; pointer-events: none;
