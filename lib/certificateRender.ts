@@ -21,11 +21,14 @@ export interface RenderCustomElement {
   sourceField?: string;
   /** Percent of the page width. Longer text shrinks, then wraps to two lines. */
   maxWidth?: number;
+  /** "left": x is the left edge, so short and long values start at the same place. */
+  align?: "left";
 }
 
 export interface RenderPositions {
   name: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number };
-  certId: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number };
+  /** maxWidth (percent of the page width): a longer ID is printed smaller to fit. */
+  certId: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number; maxWidth?: number };
   qr: { x: number; y: number; size?: number; darkColor?: string; lightColor?: string; transparentBg?: boolean };
   customElements?: RenderCustomElement[];
   /** Box for the signer's signature: percent of the page, x/y = centre. */
@@ -131,14 +134,14 @@ function resolvePositions(width: number, height: number, positions?: RenderPosit
 /** Draws text with optional letter spacing and an optional background box behind it, centered on (x, y). */
 function drawCenteredText(page: PDFPage, text: string, opts: {
   x: number; y: number; size: number; font: PDFFont; color: { r: number; g: number; b: number };
-  letterSpacing?: number; bg?: string | null; bgPadding?: number;
+  letterSpacing?: number; bg?: string | null; bgPadding?: number; align?: "left";
 }) {
   const { x, y, size, font, color, bg, bgPadding = 6 } = opts;
   const letterSpacing = opts.letterSpacing || 0;
 
   const baseWidth = font.widthOfTextAtSize(text, size);
   const totalWidth = letterSpacing ? baseWidth + letterSpacing * Math.max(0, text.length - 1) : baseWidth;
-  const startX = x - totalWidth / 2;
+  const startX = opts.align === "left" ? x : x - totalWidth / 2;
 
   if (bg) {
     const bgColor = hexToRgb(bg);
@@ -236,8 +239,16 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
   });
 
   // Certificate ID
+  let certIdSize = pos.certIdPos.size;
+  const certIdRoom = positions?.certId.maxWidth ? (width * positions.certId.maxWidth) / 100 : 0;
+  const certIdWidthAt = (size: number) =>
+    certIdFont.widthOfTextAtSize(certId, size) + pos.certIdPos.letterSpacing * Math.max(0, certId.length - 1);
+  while (certIdRoom && certIdSize > 5 && certIdWidthAt(certIdSize) > certIdRoom) certIdSize -= 0.5;
+  if (strict && certIdRoom && certIdWidthAt(certIdSize) > certIdRoom) {
+    throw new RenderProblem("The certificate ID is too long for the template.");
+  }
   drawCenteredText(page, certId, {
-    x: pos.certIdPos.x, y: pos.certIdPos.y, size: pos.certIdPos.size, font: certIdFont, color: pos.certIdPos.color,
+    x: pos.certIdPos.x, y: pos.certIdPos.y, size: certIdSize, font: certIdFont, color: pos.certIdPos.color,
     letterSpacing: pos.certIdPos.letterSpacing, bg: pos.certIdPos.bg, bgPadding: pos.certIdPos.bgPadding,
   });
 
@@ -303,7 +314,7 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       let maxWidth = cel.maxWidth;
       if (cel.sourceField && (strict || maxWidth !== undefined)) {
         // Text is centred on x, so a box near an edge has less room than its width says.
-        const room = 2 * Math.min(cel.x, 100 - cel.x);
+        const room = cel.align === "left" ? 100 - cel.x : 2 * Math.min(cel.x, 100 - cel.x);
         maxWidth = Math.min(maxWidth ?? DEFAULT_MAX_WIDTH, room);
       }
       let fitted: { lines: string[]; size: number } | null = { lines: [text], size };
@@ -320,7 +331,7 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       lines.forEach((line, i) => {
         drawCenteredText(page, line, {
           x: cel.px, y: lines.length === 2 ? cel.py + at * (i === 0 ? 0.6 : -0.6) : cel.py, size: at, font, color: cel.rgbColor,
-          letterSpacing: spacing, bg: cel.bg, bgPadding: cel.bgPadding,
+          letterSpacing: spacing, bg: cel.bg, bgPadding: cel.bgPadding, align: cel.align,
         });
       });
     } catch (e) {

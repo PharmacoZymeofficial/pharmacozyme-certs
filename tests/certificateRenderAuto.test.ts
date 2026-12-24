@@ -168,3 +168,42 @@ describe("rendering by hand stays as it was", () => {
     })).resolves.toBeInstanceOf(Uint8Array);
   });
 });
+
+describe("left-aligned details and long certificate IDs", () => {
+  const drawn = async (over: Record<string, unknown>) => {
+    const spy = vi.spyOn(PDFPage.prototype, "drawText");
+    await render(over);
+    const calls = spy.mock.calls.map(([text, o]) => ({ text: text as string, x: o!.x!, size: o!.size! }));
+    spy.mockRestore();
+    return calls;
+  };
+  const date = (value: string) => ({
+    positions: positions({ customElements: [field("Issue Date", { x: 10, size: 14, align: "left", maxWidth: 30 })] }),
+    fieldValues: { "Issue Date": value },
+  });
+
+  it("starts short and long dates at the same left edge", async () => {
+    for (const value of ["May 1, 2027", "September 24, 2026"]) {
+      expect((await drawn(date(value))).find((c) => c.text === value)!.x).toBeCloseTo(84.2, 1);
+    }
+  });
+
+  it("starts both lines of a long left-aligned title at the same edge", async () => {
+    const title = "Clinical Pharmacy and Patient Care: From Prescription Review to Everyday Ward Practice";
+    const calls = await drawn({
+      positions: positions({ customElements: [field("Program Title", { x: 8, align: "left", maxWidth: 50 })] }),
+      fieldValues: { "Program Title": title },
+    });
+    const lines = calls.filter((c) => title.includes(c.text));
+    expect(lines).toHaveLength(2);
+    for (const line of lines) expect(line.x).toBeCloseTo(67.36, 1);
+  });
+
+  it("shrinks a long certificate ID into its maximum width", async () => {
+    const certId = "PZ-PHARMACOVIGILANCE-MODULE-03-BATCH-12-000123";
+    const id = (await drawn({ certId, positions: { ...positions(), certId: { x: 84, y: 94, size: 9, maxWidth: 18 } } }))
+      .find((c) => c.text === certId)!;
+    expect(id.size).toBeLessThan(9);
+    expect(842 * 0.84 - id.x).toBeLessThanOrEqual((842 * 0.18) / 2 + 0.01);
+  });
+});
