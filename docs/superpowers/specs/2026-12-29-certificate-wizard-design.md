@@ -1,6 +1,6 @@
 # Certificate setup wizard and better designs: design
 
-Date: 2026-12-29. Status: waiting for the owner's approval.
+Date: 2026-12-29. Status: approved by the owner on 2026-12-29.
 Adds to `2026-12-24-automatic-certificates-design.md`; everything there still holds unless this page says otherwise.
 
 ## Why
