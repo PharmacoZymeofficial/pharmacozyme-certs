@@ -33,8 +33,10 @@ export function fitText(
   }
 
   const words = text.split(" ");
+  // Trying every split of three lines takes the square of the words, so only for a normal title.
+  const most = Math.min(maxLines, words.length > 60 ? 2 : 3);
   let best: { lines: string[]; size: number } | null = null;
-  for (let count = 2; count <= Math.min(maxLines, words.length); count++) {
+  for (let count = 2; count <= Math.min(most, words.length); count++) {
     const { lines } = balance(words, count, (l) => widthAt(l, size));
     for (let s = size; s >= smallest && s > (best?.size ?? 0); s--) {
       if (lines.every((l) => widthAt(l, s) <= maxWidth)) { best = { lines, size: s }; break; }

@@ -17,8 +17,8 @@ const attempts = (id: string): [string, () => Promise<Response>][] => [
   ["moving boxes", () => list.PUT(req("PUT", "/api/templates", { id, positions }))],
   ["deleting", () => list.DELETE(req("DELETE", `/api/templates?id=${id}`))],
   ["deleting by address", () => one.DELETE(req("DELETE", `/api/templates/${id}`), params(id))],
-  ["changing anything else", () => one.PUT(req("PUT", `/api/templates/${id}`, { id, pdfBase64: "OTHER" }))],
-  ["changing it through another address", () => one.PUT(req("PUT", "/api/templates/free", { id, positions, category: "General" }))],
+  ["changing anything else", () => one.PUT(req("PUT", `/api/templates/${id}`, { id, name: "Other name" }))],
+  ["changing it through another address", () => one.PUT(req("PUT", "/api/templates/free", { id, description: "x", category: "General" }))],
 ];
 
 beforeEach(() => {
@@ -62,4 +62,15 @@ describe("an address that only looks different", () => {
 
 it.each(attempts("free").map(([what], i) => [what, i] as const))("staff keep working on other templates: %s", async (_, i) => {
   expect((await attempts("free")[i][1]()).status).toBe(200);
+});
+
+describe("the file behind a template", () => {
+  // Pointing "free" at d1 and then deleting it would delete the file of the template in use.
+  it.each(["driveFileId", "pdfBase64", "fileUrl", "positions", "forKind", "name.x"])("cannot be changed through an update: %s", async (field) => {
+    for (const role of ["admin", "super_admin"]) {
+      h.role = role;
+      expect((await one.PUT(req("PUT", "/api/templates/free", { id: "free", category: "General", [field]: "d1" }))).status).toBe(400);
+    }
+    expect(h.fs.writes).toEqual([]);
+  });
 });

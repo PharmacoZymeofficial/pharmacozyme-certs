@@ -58,3 +58,11 @@ it("shrinks a one-line text to half its size, as it has no second line to use", 
   expect(fitText(text, widthAt, { maxWidth: 95, size: 20, maxLines: 1 })).toEqual({ lines: [text], size: 10 });
   expect(fitText(text, widthAt, { maxWidth: 90, size: 20, maxLines: 1 })).toBeNull();
 });
+
+it("stays quick whatever a template or a text asks for", () => {
+  let asked = 0;
+  const count = (l: string, size: number) => { asked++; return l.length * size * 0.5; };
+  fitText("word ".repeat(400).trim(), count, { maxWidth: 100, size: 20, maxLines: 400 });
+  fitText("aa ".repeat(30).trim(), count, { maxWidth: 100, size: 20, maxLines: 30 });
+  expect(asked).toBeLessThan(5000);
+});

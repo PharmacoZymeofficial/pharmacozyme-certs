@@ -37,6 +37,9 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   }
 }
 
+/** Never the file or the boxes: a template pointed at another one's file would take that file along when deleted. */
+const EDITABLE = ["name", "description", "category", "isActive"];
+
 export async function PUT(request: NextRequest) {
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
@@ -45,6 +48,9 @@ export async function PUT(request: NextRequest) {
     const { id, ...updates } = await request.json();
     if (!id) {
       return NextResponse.json({ error: "Template ID is required" }, { status: 400 });
+    }
+    if (Object.keys(updates).some((k) => !EDITABLE.includes(k))) {
+      return NextResponse.json({ error: `Only these can be changed here: ${EDITABLE.join(", ")}.` }, { status: 400 });
     }
     if ("category" in updates && updates.category !== "General" && updates.category !== "Official") {
       return NextResponse.json({ error: "category must be 'General' or 'Official'" }, { status: 400 });
