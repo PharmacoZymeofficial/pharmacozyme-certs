@@ -184,6 +184,8 @@ See a sample     Cannot turn on: Dr. B has no signature.
 
 ## Changing a template
 
+Since 2026-12-29: see `2026-12-29-certificate-wizard-design.md` for the setup wizard and wording.
+
 Pick another template in the slot. New certificates use it at once. Certificates already made keep their PDF. Current artwork can be used to start, once it has the fields above.
 
 ## Wording
