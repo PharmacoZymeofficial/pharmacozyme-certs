@@ -3,6 +3,12 @@ import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin } from "@/lib/requireAdmin";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 
+/** Everything but pdfBase64: with it, one look at the list downloaded every template's PDF (about 40 MB). */
+const LIST_FIELDS = [
+  "name", "description", "category", "originalName", "fileName", "fileType", "fileSize", "driveFileId", "fileUrl", "viewUrl",
+  "isActive", "usageCount", "positions", "createdAt", "updatedAt",
+];
+
 export async function GET(request: NextRequest) {
   const guard = await requireAdmin(request);
   if (!guard.ok) return guard.response;
@@ -11,13 +17,11 @@ export async function GET(request: NextRequest) {
     const snap = await getAdminDb()
       .collection("certificateTemplates")
       .orderBy("createdAt", "desc")
+      .select(...LIST_FIELDS)
       .get();
 
-    const templates = snap.docs.map((docSnap) => {
-      const { pdfBase64: _pdfBase64, ...rest } = docSnap.data();
-      // Always compute fileUrl from the doc ID so the iframe always has a valid URL.
-      return { id: docSnap.id, ...rest, fileUrl: `/api/templates/${docSnap.id}/pdf` };
-    });
+    // Always compute fileUrl from the doc ID so the iframe always has a valid URL.
+    const templates = snap.docs.map((docSnap) => ({ ...docSnap.data(), id: docSnap.id, fileUrl: `/api/templates/${docSnap.id}/pdf` }));
 
     return NextResponse.json({ templates });
   } catch (error: any) {
