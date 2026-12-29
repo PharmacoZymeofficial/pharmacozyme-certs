@@ -34,3 +34,27 @@ describe("fitText", () => {
     expect(fitText("a".repeat(40), widthAt, { maxWidth: 100, size: 20 })).toBeNull();
   });
 });
+
+describe("three lines", () => {
+  const wide = (t: string, size: number) => t.length * size * 0.6;
+  const title = "Signal Detection, Risk Management Plans and Benefit-Risk Evaluation";
+  it("uses a third line only where allowed, to print larger", () => {
+    const two = fitText(title, wide, { maxWidth: 170, size: 16 })!;
+    const three = fitText(title, wide, { maxWidth: 170, size: 16, maxLines: 3 })!;
+    expect(two.lines).toHaveLength(2);
+    expect(three.lines).toHaveLength(3);
+    expect(three.size).toBeGreaterThan(two.size);
+    expect(three.lines.join(" ")).toBe(title);
+    for (const l of three.lines) expect(wide(l, three.size)).toBeLessThanOrEqual(170);
+  });
+  it("keeps short text on one line and two words on two", () => {
+    expect(fitText("Signals", wide, { maxWidth: 170, size: 16, maxLines: 3 })).toEqual({ lines: ["Signals"], size: 16 });
+    expect(fitText("Pharmacovigilance Fundamentals", wide, { maxWidth: 170, size: 16, maxLines: 3 })!.lines).toEqual(["Pharmacovigilance", "Fundamentals"]);
+  });
+});
+
+it("shrinks a one-line text to half its size, as it has no second line to use", () => {
+  const text = "aaaa bbbb cccc dddd"; // 19 letters: 95 wide at 10pt
+  expect(fitText(text, widthAt, { maxWidth: 95, size: 20, maxLines: 1 })).toEqual({ lines: [text], size: 10 });
+  expect(fitText(text, widthAt, { maxWidth: 90, size: 20, maxLines: 1 })).toBeNull();
+});

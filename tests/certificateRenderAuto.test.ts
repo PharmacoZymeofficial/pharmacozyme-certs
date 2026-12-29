@@ -250,6 +250,16 @@ describe("fixed places on a design", () => {
     expect(drawn[0].size).toBeLessThan(16);
     expect(drawn[0].width).toBeLessThanOrEqual(842 * 0.45);
   });
+  it("puts three lines evenly around the place of one", async () => {
+    const box3 = field("Module Title", { maxWidth: 20, size: 16, maxLines: 3 });
+    const title = "Signal Detection, Risk Management Plans and Benefit-Risk Evaluation";
+    const drawn = (await texts({ positions: positions({ customElements: [box3] }), fieldValues: { "Module Title": title } })).filter((t) => title.includes(t.text));
+    expect(drawn.map((d) => d.text).join(" ")).toBe(title);
+    expect(drawn).toHaveLength(3);
+    expect(drawn[1].y).toBeCloseTo(595 * 0.4, 1);
+    expect(drawn[0].y - drawn[1].y).toBeCloseTo(drawn[0].size * 1.2, 1);
+    expect(drawn[1].y - drawn[2].y).toBeCloseTo(drawn[0].size * 1.2, 1);
+  });
   it("stops when a one-line box would need two lines", async () => {
     const line = { id: "wording-line", text: "word ".repeat(17).trim(), x: 50, y: 60, size: 16, font: "Lato", maxWidth: 30, oneLine: true };
     expect((await problem({ positions: positions({ customElements: [line] }) })).message).toContain("too long");

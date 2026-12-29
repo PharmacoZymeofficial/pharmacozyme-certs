@@ -25,6 +25,8 @@ export interface RenderCustomElement {
   align?: "left";
   /** There is no room for a second line: longer text only shrinks. */
   oneLine?: boolean;
+  /** Lines the text may use; 2 when not set. */
+  maxLines?: number;
 }
 
 export interface RenderPositions {
@@ -327,9 +329,8 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       let fitted: { lines: string[]; size: number } | null = { lines: [text], size };
       if (maxWidth !== undefined) {
         fitted = fitText(text, (line, at) => font.widthOfTextAtSize(line, at) + spacing * Math.max(0, line.length - 1), {
-          maxWidth: (width * maxWidth) / 100, size,
+          maxWidth: (width * maxWidth) / 100, size, maxLines: cel.oneLine ? 1 : cel.maxLines,
         });
-        if (cel.oneLine && fitted && fitted.lines.length > 1) fitted = null;
         if (!fitted) {
           if (strict) throw new RenderProblem(`"${what}" is too long for its place on the template.`);
           fitted = { lines: [text], size };
@@ -338,7 +339,7 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
       const { lines, size: at } = fitted;
       lines.forEach((line, i) => {
         drawCenteredText(page, line, {
-          x: cel.px, y: lines.length === 2 ? cel.py + at * (i === 0 ? 0.6 : -0.6) : cel.py, size: at, font, color: cel.rgbColor,
+          x: cel.px, y: cel.py + at * 1.2 * ((lines.length - 1) / 2 - i), size: at, font, color: cel.rgbColor,
           letterSpacing: spacing, bg: cel.bg, bgPadding: cel.bgPadding, align: cel.align,
         });
       });
