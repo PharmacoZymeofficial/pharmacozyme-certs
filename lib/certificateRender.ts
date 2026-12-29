@@ -259,7 +259,8 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
   const qrY = pos.qrPos.y - qrSize / 2;
   try {
     const qrDataUrl = await QRCode.toDataURL(qrUrl, {
-      width: Math.round(qrSize),
+      // Whole dots per square: sized to the page instead, squares come out uneven and scan badly.
+      scale: 10,
       margin: 1,
       color: { dark: qrDarkColor || pos.qrPos.darkColor || "#000000", light: qrLightColor || pos.qrPos.lightColor || "#ffffff" },
     });

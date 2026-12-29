@@ -3,6 +3,7 @@ import { PDFDocument, PDFPage } from "pdf-lib";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import path from "node:path";
+import QRCode from "qrcode";
 
 const h = vi.hoisted(() => ({ font: null as Uint8Array | null }));
 vi.mock("@/lib/fonts.server", () => ({ loadFontBytes: async () => h.font }));
@@ -205,5 +206,21 @@ describe("left-aligned details and long certificate IDs", () => {
       .find((c) => c.text === certId)!;
     expect(id.size).toBeLessThan(9);
     expect(842 * 0.84 - id.x).toBeLessThanOrEqual((842 * 0.18) / 2 + 0.01);
+  });
+});
+
+describe("QR code", () => {
+  it("gives every square the same whole number of dots, however small it is printed", async () => {
+    const draw = vi.spyOn(PDFPage.prototype, "drawImage");
+    const url = "https://cert.pharmacozyme.com/certificate?certId=PZ-2026-AB12CD34";
+    await renderCertificatePdf({
+      templateBytes, recipientName: "Sara Khan", certId: "PZ-2026-AB12CD34", verificationUrl: url,
+      positions: { name: { x: 50, y: 40 }, certId: { x: 50, y: 90 }, qr: { x: 85, y: 80, size: 10 } },
+    });
+    const image = draw.mock.calls[0][0];
+    draw.mockRestore();
+    const squares = QRCode.create(url, {}).modules.size + 2; // one empty square on each side
+    expect(image.width % squares).toBe(0);
+    expect(image.width / squares).toBeGreaterThanOrEqual(8);
   });
 });

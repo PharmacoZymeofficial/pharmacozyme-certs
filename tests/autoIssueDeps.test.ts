@@ -204,6 +204,13 @@ describe("sendEmail", () => {
     expect(JSON.stringify(logs)).not.toContain("yesha");
     expect([...h.fs.docs.keys()].some((k) => k.startsWith("email_stats/"))).toBe(true);
   });
+  it.each([
+    ["course_completion", "Completion"], ["module_completion", "Completion"], ["workshop", "Participation"], ["webinar", "Participation"],
+  ] as const)("heads a %s email like its design", async (kind, word) => {
+    const rec = await claimed();
+    await deps().sendEmail({ ...rec, request: { ...rec.request, kind } }, new Uint8Array([1]), "info@pzacademy.pharmacozyme.com");
+    expect(h.mails[0].html).toContain(`Certificate of ${word}`);
+  });
   it("counts nothing when it was not sent", async () => {
     const rec = await claimed();
     h.outcome = "limit";

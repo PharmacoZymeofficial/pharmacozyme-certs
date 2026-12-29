@@ -21,8 +21,8 @@ const RECORDS = "autoCertificates";
 const EMAIL_HEADINGS: Record<AutoKind, string> = {
   course_completion: "Certificate of Completion",
   module_completion: "Certificate of Completion",
-  workshop: "Certificate of Completion",
-  webinar: "Certificate of Completion",
+  workshop: "Certificate of Participation",
+  webinar: "Certificate of Participation",
   excellence: "Certificate of Excellence",
   master: "Master Title",
 };

@@ -18,7 +18,7 @@ describe("programLabel", () => {
   it("reads the many ways modules and webinars are written", () => {
     expect(l("DMC-COP- B1-M4", "Diabetes Management Course").facts).toEqual(["Certificate of Completion", "Module 4", "Batch 1"]);
     expect(l("COP - Module 2 PPC B2 (Dr Mehwish Kanwal)", "PPC By Dr Mehwish Kanwal").facts).toEqual(["Certificate of Completion", "Module 2", "Batch 2"]);
-    expect(l("COP - Weinar 16(Dr. Roha Razzaque)", "Mastering ECG", "Webinars").facts).toEqual(["Certificate of Completion", "Webinar 16"]);
+    expect(l("COP - Weinar 16(Dr. Roha Razzaque)", "Mastering ECG", "Webinars").facts).toEqual(["Certificate of Participation", "Webinar 16"]);
     expect(l("COE - W-11 (Dr Ghazal Webinar)", "ICU", "Webinars").facts).toEqual(["Certificate of Excellence", "Webinar 11"]);
   });
   it("uses the program name when the topic is only a certificate type", () => {
@@ -36,6 +36,11 @@ describe("programLabel", () => {
   });
   it("reads the names automatic lists get", () => {
     expect(l("Pharmacovigilance - Module 3 - COP", "Pharmacovigilance")).toMatchObject({ title: "Pharmacovigilance", facts: ["Certificate of Completion", "Module 3"] });
+  });
+  it("says Participation for webinars and workshops, as their designs do", () => {
+    expect(l("ECG Basics - COP", "ECG Basics", "Webinars").facts).toEqual(["Certificate of Participation"]);
+    expect(l("ECG Basics - COP", "ECG Basics", "Workshops").facts).toEqual(["Certificate of Participation"]);
+    expect(l("ECG Basics - COE", "ECG Basics", "Workshops").facts).toEqual(["Certificate of Excellence"]);
   });
   it("falls back to the name when there is no topic", () => {
     expect(l("Summer Camp", "")).toEqual({ title: "Summer Camp", facts: [], code: "" });

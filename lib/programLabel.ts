@@ -38,7 +38,9 @@ export function programLabel(db: { name: string; topic?: string; subCategory?: s
   const title = stripCodes(topicIsType ? name : topic) || stripCodes(name) || name;
 
   const facts: string[] = [];
-  const type = topicIsType ? topic : TYPES.find(([re]) => re.test(name))?.[1];
+  let type = topicIsType ? topic : TYPES.find(([re]) => re.test(name))?.[1];
+  // Their designs say so, though staff use the COP code for them too.
+  if (!topicIsType && type === "Certificate of Completion" && /^(webinar|workshop)/i.test(db.subCategory || "")) type = "Certificate of Participation";
   if (type) facts.push(type);
   const add = (re: RegExp, word: string) => {
     const n = re.exec(name)?.[1];

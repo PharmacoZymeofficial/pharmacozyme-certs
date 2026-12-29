@@ -190,6 +190,8 @@ Pick another template in the slot. New certificates use it at once. Certificates
 
 "Certificate of Completion" replaces "Certificate of Participation" on `/why`, in `lib/programLabel.ts` (COP code) and in the academy's certificate page and labels. The COP code itself stays.
 
+Changed on 2026-12-29 (owner): webinars and workshops say "Certificate of Participation", as their designs do: in the automatic email, in `lib/programLabel.ts` and in the academy. Courses and modules keep "Completion".
+
 ## Before going live
 
 0. Share the `Landing Sheets` folder once (see part 3). Useful today, before anything is built.
