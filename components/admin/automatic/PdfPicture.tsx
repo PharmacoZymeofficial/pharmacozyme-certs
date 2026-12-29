@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 /** Draws the first page of a PDF as a picture, so it also shows on phones. */
 export default function PdfPicture({ pdf, label }: { pdf: Blob; label: string }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
+  const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -24,11 +24,11 @@ export default function PdfPicture({ pdf, label }: { pdf: Blob; label: string })
         fresh.width = Math.round(viewport.width);
         fresh.height = Math.round(viewport.height);
         await page.render({ canvas: fresh, viewport }).promise;
-        const shown = canvas.current;
-        if (stopped || !shown) return;
-        shown.width = fresh.width;
-        shown.height = fresh.height;
-        shown.getContext("2d")!.drawImage(fresh, 0, 0);
+        // As an image and not the canvas itself: browsers shrink images smoothly, so small text stays readable.
+        const picture = await new Promise<Blob | null>((done) => fresh.toBlob(done));
+        if (stopped) return;
+        if (!picture) throw new Error("No picture came out");
+        setSrc(URL.createObjectURL(picture));
         setFailed(false);
       } catch (e) {
         if (stopped) return;
@@ -40,10 +40,12 @@ export default function PdfPicture({ pdf, label }: { pdf: Blob; label: string })
     })();
     return () => { stopped = true; };
   }, [pdf]);
+  useEffect(() => () => { if (src) URL.revokeObjectURL(src); }, [src]);
 
   return (
     <>
-      <canvas ref={canvas} role="img" aria-label={label} className={`block w-auto h-auto max-w-full max-h-[70vh] mx-auto ${failed ? "hidden" : ""}`} />
+      {/* eslint-disable-next-line @next/next/no-img-element -- made in the browser, nothing to optimise */}
+      {src && !failed && <img src={src} alt={label} className="block w-auto h-auto max-w-full max-h-[70vh] mx-auto" />}
       {failed && <p className="p-6 text-sm text-on-surface-variant">The picture could not be shown here. Use “Open full size”.</p>}
     </>
   );
