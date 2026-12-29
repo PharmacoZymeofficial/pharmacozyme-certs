@@ -34,8 +34,8 @@ Built in one session by the author of the spec (native execution), nothing publi
 
 **Produces:** `READY_LINES: Record<AutoKind, string[]>`, `ENDINGS: Partial<Record<AutoKind, string>>`, `LINE_ID = "wording-line"`, `ENDING_ID = "wording-ending"`, `interface Wording { line: string; ending: boolean }`, `readWording(positions): Wording | null`, `checkLine(v: unknown): { ok: true; line: string } | { ok: false; reason: string }`, `applyWording(kind, positions, wording): RenderPositions`. Renderer: `name.maxWidth?: number` (percent), `RenderCustomElement.oneLine?: boolean`.
 
-- [ ] Tests: every kind has three lines that pass `checkLine`; tidy spaces; refuse 2 or 91 characters; `applyWording` changes only the two boxes, returns a new object, throws nothing without an ending box; turning the ending off then on restores it; long names stay inside `name.maxWidth`; a `oneLine` box shrinks, never wraps, and stops strict drawing when too long.
-- [ ] Run, see them fail, implement, run, commit.
+- [x] Tests: every kind has three lines that pass `checkLine`; tidy spaces; refuse 2 or 91 characters; `applyWording` changes only the two boxes, returns a new object, throws nothing without an ending box; turning the ending off then on restores it; long names stay inside `name.maxWidth`; a `oneLine` box shrinks, never wraps, and stops strict drawing when too long.
+- [x] Run, see them fail, implement, run, commit.
 
 ## Task 2: Lock templates in use
 
@@ -43,17 +43,17 @@ Built in one session by the author of the spec (native execution), nothing publi
 
 **Produces:** `templateLocked(session, id): Promise<NextResponse | null>`: 403 when the id is in any slot and the role is not `super_admin`.
 
-- [ ] Tests: PUT and DELETE on both routes, staff refused and nothing written, main admin allowed, staff allowed on other templates.
-- [ ] Run, see them fail, implement, run, commit.
+- [x] Tests: PUT and DELETE on both routes, staff refused and nothing written, main admin allowed, staff allowed on other templates.
+- [x] Run, see them fail, implement, run, commit.
 
 ## Task 3: Samples and saving
 
-**Files:** Create `lib/auto/sampleRequest.ts`, `app/api/admin/auto/designs/route.ts` (PUT), `app/api/admin/auto/designs/sample/route.ts` (POST); modify `lib/auto/issueDeps.ts`, `lib/activity.ts`, `app/admin/history/page.tsx`, `app/api/templates/route.ts` (`forKind`), `app/api/admin/auto/signers/sample/route.ts`, `next.config.ts`; test `tests/designs.test.ts`.
+**Files:** Create `lib/auto/sampleRequest.ts`, `app/api/admin/auto/designs/route.ts` (PUT), `app/api/admin/auto/designs/sample/route.ts` (POST); modify `lib/auto/issueDeps.ts`, `lib/activity.ts`, `app/admin/history/page.tsx`, `app/api/templates/route.ts` (`forKind`), `app/api/admin/auto/signers/sample/route.ts`; test `tests/designs.test.ts`.
 
 **Produces:** `sampleRequest(kind, size: "short" | "long"): IssueRequest`; `POST .../sample { kind, templateId, wording?, signerId?, size }` gives a PDF; `PUT .../designs { kind, templateId, wording, was }` gives `{ settings }`. `was` is the wording the page showed.
 
-- [ ] Tests: sample prints the unsaved line and writes nothing; staff cannot save; save writes positions and slot together and one `wording_changed` log line; text that does not fit saves nothing (422); changed meanwhile gives 409; unsuitable template 400; mode untouched.
-- [ ] Run, see them fail, implement, run, commit.
+- [x] Tests: sample prints the unsaved line and writes nothing; staff cannot save; save writes positions and slot together and one `wording_changed` log line; text that does not fit saves nothing (422); changed meanwhile gives 409; unsuitable template 400; mode untouched.
+- [x] Run, see them fail, implement, run, commit.
 
 ## Task 4: The wizard
 
@@ -61,15 +61,15 @@ Built in one session by the author of the spec (native execution), nothing publi
 
 **Consumes:** Task 1 and Task 3.
 
-- [ ] Build steps Design, Wording, Signature, Check and save as in the spec. Radio buttons, focus on each step's title, phone layout, a question before leaving with changes.
-- [ ] Browser walk-through with faked answers on desktop and phone width. Commit.
+- [x] Build steps Design, Wording, Signature, Check and save as in the spec. Radio buttons, focus on each step's title, phone layout, a question before leaving with changes.
+- [x] Browser walk-through with faked answers on desktop and phone width. Commit.
 
 ## Task 5: The six designs (outside the repo, `templates-ready/`)
 
-- [ ] Take the sentences out, add wording boxes, "proudly presented to", site address, dates, name widths.
-- [ ] Draw every kind with every ready line, short, long and very long text, and compare every QR square. Look at each picture.
-- [ ] One sample file for the owner.
+- [x] Take the sentences out, add wording boxes, "proudly presented to", site address, dates, name widths.
+- [x] Draw every kind with every ready line, short, long and very long text, and compare every QR square. Look at each picture.
+- [x] One sample file for the owner.
 
 ## Task 6: Finish
 
-- [ ] All tests, types, lint, build. Review the whole change with fresh eyes. Update `CONTEXT.md` and the owner steps. Commit. Ask the owner before publishing.
+- [x] All tests, types, lint, build. Review the whole change with fresh eyes. Update `CONTEXT.md` and the owner steps. Commit. Ask the owner before publishing: code first, then the six templates and their slots.

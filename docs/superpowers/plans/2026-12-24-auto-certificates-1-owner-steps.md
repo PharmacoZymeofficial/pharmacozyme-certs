@@ -11,11 +11,13 @@ Do these in order. Nothing is sent to a student until step 9, and only if you ch
 5. **Add the shared password.** In Vercel, open the certificate app, then **Settings**, **Environment Variables**. Add `CERT_BRIDGE_SECRET` with a long random value of 32 characters or more. Keep it: PZ Academy needs the same value later. Do not send it in chat or email.
 6. **Publish automatic certificates.** Tell Claude "publish automatic certificates". Do this after step 5, because Vercel only reads new values when it publishes.
 7. **Add the signatures.** In the certificate app, open **Automatic**. Add each mentor: name, title, and a photo of the signature in dark ink on white paper. Only the signature: no name and no line. Press **See the sample**, check it, then **Save**. Your staff can add mentors too; only you can change or remove them.
-8. **Prepare the templates.** Open **Templates**, then **Edit Positions** on the one you want.
-   - Press **Add signature box** and put it in place.
-   - For each changing text, press **Add Custom Text** and choose it under **Certificate detail**. Every kind needs `Signer Name`. Most need `Program Title`. A module also needs `Module Number` and `Module Title`. The Master title needs `Master Title`.
-   - Press **Preview PDF**. The sample titles are long on purpose. Then save.
-   - Go back to **Automatic** and choose the template for each kind. It should say **Ready**.
+8. **Set up each certificate.** On **Automatic**, under **Certificates**, press **Set up** (or **Change**) next to a kind. Four short steps:
+   - **Design**: look at it, press **Next**.
+   - **Wording**: click a ready sentence, or **Write my own**. The picture changes as you choose.
+   - **Signature**: only for the sample. The real one is chosen for each course in PZ Academy.
+   - **Check and save**: look at both samples, then press **Save**. Nothing is sent to students.
+
+   The kind should then say **Ready**. To use a different template, such as an older design, open **Advanced** at the bottom of the page.
 9. **Start in Test.** On **Automatic**, under **Sending**: choose the sender email, type your test student's email, press **Save emails**, then choose **Test**. Only that email can get a certificate. Leave it on Test until you have seen a good one.
 
 Nothing starts by itself yet: PZ Academy's part comes next (plan 2).

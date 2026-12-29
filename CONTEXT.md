@@ -417,6 +417,9 @@ PZ Academy tells this app who finished; this app makes the certificate, saves it
 - `lib/auto/issue.ts` holds the steps and rules; `lib/auto/issueDeps.ts` the real services. Progress is in `autoCertificates/{key}`, with a key made from kind + course + module + person, so asking twice gives the same certificate. An email whose outcome is unclear is never sent again by itself.
 - Mode Off / Test / Live is in `certSettings/automatic` and is the last gate. It starts Off.
 - One template per kind of certificate (`slots`). The details a template can print are `AUTO_FIELDS` in `lib/auto/kinds.ts`, which is safe to import in the browser; `lib/auto/types.ts` is not.
+- The setup wizard on `/admin/automatic` (`components/admin/automatic/CertificateWizard.tsx`) sets design and wording per kind. A template is offered there when it has `forKind` and a text box with the id `wording-line`; the ready lines are in `lib/auto/wording.ts`. `PUT /api/admin/auto/designs` (main admin only) draws a short and a long sample first, then stores wording and slot together.
+- A template chosen for automatic certificates can only be changed or deleted by the main admin (`lib/auto/templateLock.ts`).
+- Box settings for tight designs: `oneLine` (shrinks, never wraps), `maxLines: 3`, and `name.maxWidth` (percent).
 - Automatic details are on the participant as `autoFields` and `signerId`, not `customFields`, because a Sheet sync replaces `customFields`. Use `boundValues(participant)` to read both.
 - Signatures are in `certSigners`, reachable only through the admin route. Never return `pngBase64` from anywhere else.
 - Any admin can add a mentor; only the super admin can change, remove or bring one back. Each of these writes a `signature_changed` line to `activity_logs`, from the server only.
