@@ -21,7 +21,7 @@ export const KIND_NAMES: Record<AutoKind, string> = {
 /** Every value a template box can ask for by name (its "sourceField"). */
 export const AUTO_FIELDS = [
   "Program Title", "Module Number", "Module Title", "Master Title",
-  "Signer Name", "Signer Title", "Issue Date", "Quiz Place", "Batch",
+  "Signer Name", "Signer Title", "Issue Date", "Medal Year", "Quiz Place", "Batch",
 ] as const;
 export type AutoField = (typeof AUTO_FIELDS)[number];
 
@@ -63,6 +63,7 @@ export const SAMPLE_VALUES: Record<AutoField, string> = {
   "Signer Name": "Dr. Muhammad Abdullah Rehman",
   "Signer Title": "Lead Mentor, PharmacoZyme Academy",
   "Issue Date": "September 24, 2026",
+  "Medal Year": "20 26",
   "Quiz Place": "10th place",
   Batch: "Batch 12",
 };

@@ -120,6 +120,8 @@ export function autoFieldValues(
     "Signer Name": signer.name,
     "Signer Title": signer.title,
     "Issue Date": issueDate,
+    // "20 27": in a narrow box the space becomes a line break, as on the medal.
+    "Medal Year": issueDate.replace(/^.*(\d\d)(\d\d)$/, "$1 $2"),
     "Quiz Place": r.quizPlace,
     Batch: r.batch,
   };
