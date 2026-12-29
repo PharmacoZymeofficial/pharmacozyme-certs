@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { logActivity } from "@/lib/activity";
 import { callAppsScript } from "@/lib/appsScript";
 import { newCertificateId } from "@/lib/certificateId";
-import { RenderProblem, renderCertificatePdf } from "@/lib/certificateRender";
+import { RenderProblem, renderCertificatePdf, type RenderPositions } from "@/lib/certificateRender";
 import { BREVO_SENDERS, buildEmailHtml, sendCertificateEmail } from "@/lib/emailSend";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { namesChanged } from "@/lib/nameIndex";
@@ -40,11 +40,11 @@ async function script(action: string, payload: Record<string, unknown>) {
 
 /**
  * Draws one certificate the way automatic ones are drawn: anything doubtful stops it. Writes nothing.
- * `unsaved` is a signer to print instead of the stored one, for a sample before saving.
+ * `unsaved` and `unsavedPositions` are printed instead of the stored ones, for a sample before saving.
  */
 export async function renderAutoCertificate(
   request: IssueRequest, certId: string, issueDate: string, templateId: string,
-  unsaved?: { name: string; title: string; png: Uint8Array },
+  unsaved?: { name: string; title: string; png: Uint8Array }, unsavedPositions?: RenderPositions,
 ): Promise<Uint8Array> {
   const [template, signer] = await Promise.all([
     getAdminDb().collection("certificateTemplates").doc(templateId).get(),
@@ -52,8 +52,9 @@ export async function renderAutoCertificate(
   ]);
   const data = template.data();
   if (!data) throw new RenderProblem("The fixed template was deleted. Choose another.");
+  const positions: RenderPositions | undefined = unsavedPositions ?? data.positions;
   // The template may have been edited since it was chosen.
-  const missing = missingTemplateFields(request.kind, data.positions);
+  const missing = missingTemplateFields(request.kind, positions);
   if (missing.length > 0) throw new RenderProblem(`The template is missing ${missing.join(", ")}.`);
 
   let pdf: Buffer<ArrayBuffer>;
@@ -65,12 +66,12 @@ export async function renderAutoCertificate(
   }
   return renderCertificatePdf({
     templateBytes: pdf.buffer.slice(pdf.byteOffset, pdf.byteOffset + pdf.byteLength),
-    positions: data.positions,
+    positions,
     recipientName: request.studentName,
     certId,
     verificationUrl: buildCertificateUrl(certId),
     // Same colours as a certificate made by hand (CertificateGenerator).
-    qrDarkColor: data.positions?.qr?.darkColor || "#1b4332",
+    qrDarkColor: positions?.qr?.darkColor || "#1b4332",
     fieldValues: autoFieldValues(request, { name: signer?.name ?? "", title: signer?.title ?? "" }, issueDate),
     signaturePng: signer?.png ?? undefined,
     strict: true,

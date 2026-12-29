@@ -3,7 +3,7 @@ import type { SignerSummary } from "@/lib/auto/signers";
 import type { RenderPositions } from "@/lib/certificateRender";
 
 export type { AutoSettings, SignerSummary };
-export interface TemplateOption { id: string; name: string; positions?: RenderPositions }
+export interface TemplateOption { id: string; name: string; positions?: RenderPositions; forKind?: string }
 export interface SenderOption { email: string; name: string; ready: boolean }
 /** Saves a change to the settings. Resolves to false when the server refused it. */
 export type SaveSettings = (patch: Partial<AutoSettings>) => Promise<boolean>;

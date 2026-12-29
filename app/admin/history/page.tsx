@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 
 interface ActivityLog {
   id: string;
-  type: "cert_generated" | "email_sent" | "email_scheduled" | "signature_changed";
+  type: "cert_generated" | "email_sent" | "email_scheduled" | "signature_changed" | "wording_changed";
   adminName: string;
   adminEmail: string;
   databaseId?: string;
@@ -19,6 +19,7 @@ const TYPE_CONFIG = {
   email_sent: { icon: "send", label: "Emails Sent", color: "text-blue-600 bg-blue-50 border-blue-200" },
   email_scheduled: { icon: "schedule_send", label: "Emails Scheduled", color: "text-amber-600 bg-amber-50 border-amber-200" },
   signature_changed: { icon: "ink_pen", label: "Signatures", color: "text-purple-600 bg-purple-50 border-purple-200" },
+  wording_changed: { icon: "edit_note", label: "Certificate wording", color: "text-amber-700 bg-amber-50 border-amber-200" },
 };
 
 function formatDate(iso: string) {
@@ -112,6 +113,7 @@ export default function HistoryPage() {
           <option value="email_sent">Emails Sent</option>
           <option value="email_scheduled">Emails Scheduled</option>
           <option value="signature_changed">Signatures</option>
+          <option value="wording_changed">Certificate wording</option>
         </select>
         <select
           value={adminFilter}

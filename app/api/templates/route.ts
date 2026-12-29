@@ -7,7 +7,7 @@ import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 /** Everything but pdfBase64: with it, one look at the list downloaded every template's PDF (about 40 MB). */
 const LIST_FIELDS = [
   "name", "description", "category", "originalName", "fileName", "fileType", "fileSize", "driveFileId", "fileUrl", "viewUrl",
-  "isActive", "usageCount", "positions", "createdAt", "updatedAt",
+  "isActive", "usageCount", "positions", "forKind", "createdAt", "updatedAt",
 ];
 
 export async function GET(request: NextRequest) {

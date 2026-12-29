@@ -1,16 +1,9 @@
 "use client";
 
 import { AUTO_KINDS, KIND_NAMES, missingTemplateFields, type AutoKind } from "@/lib/auto/kinds";
+import { HINTS } from "./KindsCard";
 import { cardClass, inputClass, type AutoSettings, type SaveSettings, type TemplateOption } from "./types";
 
-const HINTS: Record<AutoKind, string> = {
-  course_completion: "Finished every module of a course",
-  module_completion: "Finished one module",
-  workshop: "Finished a workshop",
-  webinar: "Finished a webinar and paid for the certificate",
-  excellence: "Top places in a live batch's quizzes",
-  master: "First place in a live batch's quizzes",
-};
 /** Programs the academy cannot judge: made by hand, but on a fixed template too. */
 const BY_HAND = ["MED-Q", "Ambassadors", "Affiliates", "Mentors", "Central Team", "Sub Team"];
 
@@ -22,12 +15,12 @@ export default function TemplatesCard({ settings, templates, canEdit, saving, sa
   const chooseByHand = (sub: string, id: string) => save({ bySubCategory: { [sub]: id } });
 
   return (
-    <section className={cardClass}>
-      <div className="p-4 sm:p-6 border-b border-green-50">
-        <h3 className="text-lg font-headline font-bold text-brand-dark-green">Fixed templates</h3>
-        <p className="text-sm text-on-surface-variant mt-1">Pick one template for each kind. Every program uses it. You can change it any time: certificates already made stay the same.</p>
-      </div>
-      <ul className="divide-y divide-green-50">
+    <details className={cardClass}>
+      <summary className="p-4 sm:p-6 cursor-pointer">
+        <span className="text-lg font-headline font-bold text-brand-dark-green">Advanced</span>
+        <span className="block text-sm text-on-surface-variant mt-1">Use any other template, such as an older design. Most people never need this.</span>
+      </summary>
+      <ul className="divide-y divide-green-50 border-t border-green-50">
         {AUTO_KINDS.map((kind) => {
           const id = settings.slots[kind] ?? "";
           const chosen = templates.find((t) => t.id === id);
@@ -73,6 +66,6 @@ export default function TemplatesCard({ settings, templates, canEdit, saving, sa
           ))}
         </ul>
       </details>
-    </section>
+    </details>
   );
 }

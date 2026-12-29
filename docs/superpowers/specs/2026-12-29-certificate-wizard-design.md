@@ -72,7 +72,7 @@ The button opens the wizard. Back and Next at the bottom, step names at the top,
 
 **Own text:** one line, 3 to 90 characters, letters the font can print. If it does not fit, the wizard says "Too long, please shorten it" and Save stays off. The server checks the same things.
 
-**Leaving halfway** asks first when something was changed.
+**Closing the wizard halfway** (or the browser tab) asks first when something was changed.
 
 **Who can do what.** Only the main admin can save. Other admins can open the wizard and look at samples, and can add a signature as today.
 

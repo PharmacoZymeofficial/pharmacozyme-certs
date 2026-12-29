@@ -25,7 +25,7 @@ Built in one session by the author of the spec (native execution), nothing publi
 - Staff change a template in use through the old editor or either delete route: refused with 403.
 - Two admins save different wordings: the second is refused with 409, not silently overwritten.
 - Own text with emoji, Urdu or line breaks: refused in plain words, never printed as blanks.
-- A design without a wording box: the wizard still lets it be chosen, unchanged, and says why.
+- A design without a wording box: not offered in the wizard; the server refuses it and points to Advanced.
 - A slow sample arriving after a newer choice: ignored.
 
 ## Task 1: Wording and drawing
@@ -50,7 +50,7 @@ Built in one session by the author of the spec (native execution), nothing publi
 
 **Files:** Create `lib/auto/sampleRequest.ts`, `app/api/admin/auto/designs/route.ts` (PUT), `app/api/admin/auto/designs/sample/route.ts` (POST); modify `lib/auto/issueDeps.ts`, `lib/activity.ts`, `app/admin/history/page.tsx`, `app/api/templates/route.ts` (`forKind`), `app/api/admin/auto/signers/sample/route.ts`, `next.config.ts`; test `tests/designs.test.ts`.
 
-**Produces:** `sampleRequest(kind, size: "short" | "long"): IssueRequest`; `POST .../sample { kind, templateId, wording?, signerId?, size }` gives a PDF; `PUT .../designs { kind, templateId, wording?, was? }` gives `{ settings }`. `wording` is left out for a design with its own wording. `was` is the wording the page showed.
+**Produces:** `sampleRequest(kind, size: "short" | "long"): IssueRequest`; `POST .../sample { kind, templateId, wording?, signerId?, size }` gives a PDF; `PUT .../designs { kind, templateId, wording, was }` gives `{ settings }`. `was` is the wording the page showed.
 
 - [ ] Tests: sample prints the unsaved line and writes nothing; staff cannot save; save writes positions and slot together and one `wording_changed` log line; text that does not fit saves nothing (422); changed meanwhile gives 409; unsuitable template 400; mode untouched.
 - [ ] Run, see them fail, implement, run, commit.

@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useToast } from "@/components/Toast";
 import { useAdminUser } from "@/lib/auth-context";
 import SignersCard from "@/components/admin/automatic/SignersCard";
+import KindsCard from "@/components/admin/automatic/KindsCard";
+import CertificateWizard from "@/components/admin/automatic/CertificateWizard";
+import type { AutoKind } from "@/lib/auto/kinds";
 import TemplatesCard from "@/components/admin/automatic/TemplatesCard";
 import SendingCard from "@/components/admin/automatic/SendingCard";
 import type { AutoSettings, SaveSettings, SenderOption, SignerSummary, TemplateOption } from "@/components/admin/automatic/types";
@@ -23,6 +26,7 @@ export default function AutomaticPage() {
   const [data, setData] = useState<Loaded | null>(null);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [setup, setSetup] = useState<AutoKind | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -81,12 +85,17 @@ export default function AutomaticPage() {
         </div>
       )}
       {!data && !failed && <p className="text-sm text-on-surface-variant" role="status">Loading…</p>}
-      {data && (
+      {data && setup && (
+        <CertificateWizard key={setup} kind={setup} settings={data.settings} templates={data.templates} signers={data.signers} canEdit={canEdit}
+          reload={load} onClose={() => setSetup(null)} />
+      )}
+      {data && !setup && (
         <div className="max-w-3xl space-y-6">
           {!canEdit && <p className="rounded-xl bg-yellow-50 border border-yellow-200 p-4 text-sm text-yellow-800">You can add a mentor and their signature. Only the main admin can change the rest.</p>}
           <SignersCard signers={data.signers} canEdit={canEdit} reload={load} />
-          <TemplatesCard settings={data.settings} templates={data.templates} canEdit={canEdit} saving={saving} save={save} />
+          <KindsCard settings={data.settings} templates={data.templates} onOpen={setSetup} />
           <SendingCard settings={data.settings} senders={data.senders} canEdit={canEdit} saving={saving} save={save} />
+          <TemplatesCard settings={data.settings} templates={data.templates} canEdit={canEdit} saving={saving} save={save} />
         </div>
       )}
     </div>

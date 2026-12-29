@@ -19,6 +19,7 @@ export default function SignersCard({ signers, canEdit, reload }: { signers: Sig
   const saved = () => {
     setEditing(null);
     setAsked("");
+    window.history.replaceState(null, "", window.location.pathname); // done: do not ask for it again
     setVersion((v) => v + 1);
     void reload();
   };

@@ -48,6 +48,18 @@ describe("a template in use for automatic certificates", () => {
   });
 });
 
+describe("an address that only looks different", () => {
+  // Firestore reads "used/" and "/used" as the document "used".
+  const odd = ["used/", "/used", "used//", " used", ["used"]] as string[];
+  it.each(odd.flatMap((id) => attempts("x").map(([what], i) => [what, id, i] as const)))("refuses %s with %j", async (_, id, i) => {
+    const before = structuredClone(h.fs.docs.get("certificateTemplates/used"));
+    expect([400, 403]).toContain((await attempts(id)[i][1]()).status);
+    expect(h.fs.docs.get("certificateTemplates/used")).toEqual(before);
+    expect(h.fs.writes).toEqual([]);
+    expect(h.script).toBe(0);
+  });
+});
+
 it.each(attempts("free").map(([what], i) => [what, i] as const))("staff keep working on other templates: %s", async (_, i) => {
   expect((await attempts("free")[i][1]()).status).toBe(200);
 });
