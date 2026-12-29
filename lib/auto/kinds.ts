@@ -20,7 +20,7 @@ export const KIND_NAMES: Record<AutoKind, string> = {
 
 /** Every value a template box can ask for by name (its "sourceField"). */
 export const AUTO_FIELDS = [
-  "Program Title", "Module Number", "Module Title", "Master Title",
+  "Program Title", "Module Number", "Module Title", "Master Title", "Master Subject",
   "Signer Name", "Signer Title", "Issue Date", "Medal Year", "Quiz Place", "Batch",
 ] as const;
 export type AutoField = (typeof AUTO_FIELDS)[number];
@@ -49,6 +49,8 @@ export const optionalFields = (kind: AutoKind): AutoField[] => AUTO_FIELDS.filte
 /** What a template still lacks before it can be the fixed one for this kind. Empty = ready. */
 export function missingTemplateFields(kind: AutoKind, positions: RenderPositions | undefined): string[] {
   const has = new Set((positions?.customElements ?? []).map((e) => (e.sourceField ?? "").trim().toLowerCase()));
+  // A design with the word MASTER printed in needs only the line under it.
+  if (has.has("master subject")) has.add("master title");
   const missing: string[] = REQUIRED[kind].filter((f) => !has.has(f.toLowerCase()));
   if (!positions?.signature) missing.push("Signature");
   return missing;
@@ -60,6 +62,7 @@ export const SAMPLE_VALUES: Record<AutoField, string> = {
   "Module Number": "12",
   "Module Title": "Signal Detection, Risk Management Plans and Benefit-Risk Evaluation",
   "Master Title": "Master of Pharmacovigilance and Drug Safety",
+  "Master Subject": "OF PHARMACOVIGILANCE AND DRUG SAFETY",
   "Signer Name": "Dr. Muhammad Abdullah Rehman",
   "Signer Title": "Lead Mentor, PharmacoZyme Academy",
   "Issue Date": "September 24, 2026",

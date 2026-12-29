@@ -192,6 +192,8 @@ Pick another template in the slot. New certificates use it at once. Certificates
 
 Changed on 2026-12-29 (owner): webinars and workshops say "Certificate of Participation", as their designs do: in the automatic email, in `lib/programLabel.ts` and in the academy. Courses and modules keep "Completion".
 
+The owner's Master design has the word MASTER printed in. The field `Master Subject` prints the line under it: "Master of Pharmacology" gives "OF PHARMACOLOGY". A master template needs `Master Title` or `Master Subject`. On the Excellence and Master designs the academy sends `Batch` as "Batch 3 of 2026".
+
 ## Before going live
 
 0. Share the `Landing Sheets` folder once (see part 3). Useful today, before anything is built.

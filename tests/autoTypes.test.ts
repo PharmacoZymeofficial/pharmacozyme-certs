@@ -118,6 +118,10 @@ describe("template fields", () => {
   it("does not require the program title on a master template", () => {
     expect(missingTemplateFields("master", pos)).toEqual(["Master Title", "Signer Name", "Signature"]);
   });
+  it("accepts a master template that has the word MASTER in its design", () => {
+    const own = { ...pos, signature: { x: 1, y: 1, width: 10, height: 5 }, customElements: [el("Master Subject"), el("Signer Name")] };
+    expect(missingTemplateFields("master", own)).toEqual([]);
+  });
   it("knows every kind", () => {
     for (const k of AUTO_KINDS) expect(missingTemplateFields(k, pos)).toContain("Signature");
   });
@@ -127,7 +131,7 @@ describe("printed values", () => {
   it("fills every field by its exact name", () => {
     expect(autoFieldValues(value(), { name: "Dr Ali", title: "Mentor" }, "December 24, 2026")).toEqual({
       "Program Title": "Pharmacovigilance", "Module Number": "3", "Module Title": "Signal Detection",
-      "Master Title": "", "Signer Name": "Dr Ali", "Signer Title": "Mentor",
+      "Master Title": "", "Master Subject": "", "Signer Name": "Dr Ali", "Signer Title": "Mentor",
       "Issue Date": "December 24, 2026", "Medal Year": "20 26", "Quiz Place": "", Batch: "",
     });
   });
@@ -135,6 +139,13 @@ describe("printed values", () => {
     const year = (utc: string) => autoFieldValues(value(), { name: "", title: "" }, issueDateText(new Date(utc)))["Medal Year"];
     expect(year("2026-12-31T18:59:00Z")).toBe("20 26");
     expect(year("2026-12-31T19:00:00Z")).toBe("20 27"); // midnight in Pakistan
+  });
+  it.each([
+    ["Master of Pharmacology", "OF PHARMACOLOGY"], ["master in Clinical  Care", "OF CLINICAL CARE"], ["Pharmacology", "OF PHARMACOLOGY"],
+    ["Master of Mastering ECG", "OF MASTERING ECG"],
+  ])("prints %s under the word MASTER", (masterTitle, line) => {
+    const r = value({ kind: "master", module: null, masterTitle });
+    expect(autoFieldValues(r, { name: "", title: "" }, "")["Master Subject"]).toBe(line);
   });
   it("uses the day in Pakistan", () => {
     expect(issueDateText(new Date("2026-12-24T20:00:00Z"))).toBe("December 25, 2026");

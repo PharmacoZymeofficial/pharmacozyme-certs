@@ -117,6 +117,8 @@ export function autoFieldValues(
     "Module Number": r.module ? String(r.module.number) : "",
     "Module Title": r.module?.title ?? "",
     "Master Title": r.masterTitle,
+    // For a design that already says MASTER: "Master of Pharmacology" gives "OF PHARMACOLOGY".
+    "Master Subject": r.masterTitle && `OF ${r.masterTitle.replace(/^master\s+(of|in)\s+/i, "").toUpperCase()}`,
     "Signer Name": signer.name,
     "Signer Title": signer.title,
     "Issue Date": issueDate,
