@@ -224,3 +224,34 @@ describe("QR code", () => {
     expect(image.width / squares).toBeGreaterThanOrEqual(8);
   });
 });
+
+describe("fixed places on a design", () => {
+  const texts = async (over: Record<string, unknown>) => {
+    const draw = vi.spyOn(PDFPage.prototype, "drawText");
+    try { await render(over); return draw.mock.calls.map(([text, o]) => ({ text, x: o!.x!, y: o!.y!, size: o!.size!, width: o!.font!.widthOfTextAtSize(text, o!.size!) })); }
+    finally { draw.mockRestore(); }
+  };
+  const long = "Syeda Fatima Noor Ul Ain Yousafzai Khan Durrani";
+
+  it("keeps a long name on its line", async () => {
+    const [name] = await texts({ recipientName: long, positions: positions({ name: { x: 30, y: 40, size: 48, font: "Lato", maxWidth: 40 } }) });
+    expect(name.width).toBeLessThanOrEqual(842 * 0.4);
+    expect(name.x).toBeGreaterThanOrEqual(842 * 0.1 - 0.01);
+  });
+  it("does not shrink a short name", async () => {
+    const [name] = await texts({ positions: positions({ name: { x: 30, y: 40, size: 40, font: "Lato", maxWidth: 40 } }) });
+    expect(name.size).toBe(40);
+  });
+  it("prints a one-line box on one line, smaller if needed", async () => {
+    const line = { id: "wording-line", text: "Has successfully completed every single requirement of the course", x: 50, y: 60, size: 16, font: "Lato", maxWidth: 45, oneLine: true };
+    const drawn = (await texts({ positions: positions({ customElements: [line] }) })).filter((t) => line.text.startsWith(t.text.slice(0, 8)));
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0].text).toBe(line.text);
+    expect(drawn[0].size).toBeLessThan(16);
+    expect(drawn[0].width).toBeLessThanOrEqual(842 * 0.45);
+  });
+  it("stops when a one-line box would need two lines", async () => {
+    const line = { id: "wording-line", text: "word ".repeat(17).trim(), x: 50, y: 60, size: 16, font: "Lato", maxWidth: 30, oneLine: true };
+    expect((await problem({ positions: positions({ customElements: [line] }) })).message).toContain("too long");
+  });
+});

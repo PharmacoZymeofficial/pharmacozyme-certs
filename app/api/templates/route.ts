@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin } from "@/lib/requireAdmin";
+import { templateLocked } from "@/lib/auto/templateLock";
 import { callAppsScript, appsScriptConfigured } from "@/lib/appsScript";
 
 /** Everything but pdfBase64: with it, one look at the list downloaded every template's PDF (about 40 MB). */
@@ -115,6 +116,9 @@ export async function PUT(request: NextRequest) {
       return NextResponse.json({ error: "ID and positions are required" }, { status: 400 });
     }
 
+    const locked = await templateLocked(guard.session, id);
+    if (locked) return locked;
+
     await getAdminDb().collection("certificateTemplates").doc(id).update({ positions });
     return NextResponse.json({ success: true });
   } catch (error: any) {
@@ -132,6 +136,9 @@ export async function DELETE(request: NextRequest) {
     if (!id) {
       return NextResponse.json({ error: "Template ID is required" }, { status: 400 });
     }
+
+    const locked = await templateLocked(guard.session, id);
+    if (locked) return locked;
 
     const templateRef = getAdminDb().collection("certificateTemplates").doc(id);
     const snap = await templateRef.get();

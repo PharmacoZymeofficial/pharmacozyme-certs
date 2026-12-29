@@ -23,10 +23,13 @@ export interface RenderCustomElement {
   maxWidth?: number;
   /** "left": x is the left edge, so short and long values start at the same place. */
   align?: "left";
+  /** There is no room for a second line: longer text only shrinks. */
+  oneLine?: boolean;
 }
 
 export interface RenderPositions {
-  name: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number };
+  /** maxWidth (percent of the page width): how long the line under the name is. */
+  name: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number; maxWidth?: number };
   /** maxWidth (percent of the page width): a longer ID is printed smaller to fit. */
   certId: { x: number; y: number; size?: number; color?: string; font?: string; bg?: string; bgPadding?: number; letterSpacing?: number; maxWidth?: number };
   qr: { x: number; y: number; size?: number; darkColor?: string; lightColor?: string; transparentBg?: boolean };
@@ -216,7 +219,10 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
   const wordCountFactor = nameWordCount <= 2 ? 1.0 : nameWordCount === 3 ? 0.82 : 0.70;
   let nameFontSize = Math.max(8, Math.floor(pos.namePos.size * wordCountFactor));
   // The name is centred on x, so near an edge there is less room than the page is wide.
-  const maxNameWidth = 2 * (Math.min(pos.namePos.x, width - pos.namePos.x) - nameMargin);
+  const maxNameWidth = Math.min(
+    2 * (Math.min(pos.namePos.x, width - pos.namePos.x) - nameMargin),
+    (width * (positions?.name.maxWidth ?? 100)) / 100,
+  );
   const nameSpacing = pos.namePos.letterSpacing * Math.max(0, recipientName.length - 1);
   const nameWidthAt = (size: number) => nameFont.widthOfTextAtSize(recipientName, size) + nameSpacing;
   let nameTextWidth = nameWidthAt(nameFontSize);
@@ -323,6 +329,7 @@ export async function renderCertificatePdf(params: RenderCertificateParams): Pro
         fitted = fitText(text, (line, at) => font.widthOfTextAtSize(line, at) + spacing * Math.max(0, line.length - 1), {
           maxWidth: (width * maxWidth) / 100, size,
         });
+        if (cel.oneLine && fitted && fitted.lines.length > 1) fitted = null;
         if (!fitted) {
           if (strict) throw new RenderProblem(`"${what}" is too long for its place on the template.`);
           fitted = { lines: [text], size };

@@ -496,7 +496,7 @@ export default function TemplatesPage() {
         setEditingTemplate(null);
         alert("Positions saved!");
       } else {
-        alert("Failed to save positions");
+        alert((await response.json().catch(() => ({}))).error || "Failed to save positions");
       }
     } catch (err) {
       console.error("Error saving positions:", err);
@@ -615,7 +615,6 @@ export default function TemplatesPage() {
         fetchTemplates();
         alert("Template deleted");
       } else {
-        const data = await response.json();
         alert(data.error || "Failed to delete template");
       }
     } catch (err) {

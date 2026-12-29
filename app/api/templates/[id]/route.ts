@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb } from "@/lib/firebase.admin";
 import { requireAdmin } from "@/lib/requireAdmin";
+import { templateLocked } from "@/lib/auto/templateLock";
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const guard = await requireAdmin(request);
@@ -26,6 +27,8 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
   try {
     const { id } = await params;
+    const locked = await templateLocked(guard.session, id);
+    if (locked) return locked;
     await getAdminDb().collection("certificateTemplates").doc(id).delete();
     return NextResponse.json({ success: true, message: "Template deleted" });
   } catch (error: any) {
@@ -46,6 +49,10 @@ export async function PUT(request: NextRequest) {
     if ("category" in updates && updates.category !== "General" && updates.category !== "Official") {
       return NextResponse.json({ error: "category must be 'General' or 'Official'" }, { status: 400 });
     }
+
+    // General or Official only decides where it is listed.
+    const locked = Object.keys(updates).some((k) => k !== "category") ? await templateLocked(guard.session, id) : null;
+    if (locked) return locked;
 
     await getAdminDb()
       .collection("certificateTemplates")
