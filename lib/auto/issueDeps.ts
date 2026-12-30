@@ -92,7 +92,7 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
     },
 
     async claim(r, key) {
-      const listId = programDocId(r.kind, r.courseId, r.module?.id ?? null);
+      const listId = programDocId(r.kind, r.batchId ?? r.courseId, r.module?.id ?? null);
       const signer = await getSigner(r.signerId);
       const refs = {
         record: db.collection(RECORDS).doc(key),

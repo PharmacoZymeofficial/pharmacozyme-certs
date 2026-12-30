@@ -9,6 +9,8 @@ export interface AutoModule { id: string; number: number; title: string }
 export interface IssueRequest {
   kind: AutoKind;
   courseId: string;
+  /** Batches keep their own lists. Not part of issueKey: one certificate per student and course, whatever the batch. */
+  batchId?: string;
   personId: string;
   programTitle: string;
   module: AutoModule | null;
@@ -55,6 +57,7 @@ export function parseIssueRequest(v: unknown): { ok: true; value: IssueRequest }
   const o = v as Record<string, unknown>;
   if (!isAutoKind(o.kind)) return no("Unknown kind of certificate.");
   if (!isSafeId(o.courseId) || !isSafeId(o.personId) || !isSafeId(o.signerId)) return no("A course, student or signer id is not valid.");
+  if (o.batchId !== undefined && !isSafeId(o.batchId)) return no("The batch id is not valid.");
 
   const text = {
     programTitle: cleanText(o.programTitle), masterTitle: cleanText(o.masterTitle),
@@ -76,7 +79,7 @@ export function parseIssueRequest(v: unknown): { ok: true; value: IssueRequest }
   return {
     ok: true,
     value: {
-      kind: o.kind, courseId: o.courseId, personId: o.personId, ...text, module: mod,
+      kind: o.kind, courseId: o.courseId, ...(o.batchId !== undefined ? { batchId: o.batchId as string } : {}), personId: o.personId, ...text, module: mod,
       studentName, email, signerId: o.signerId, allowResend: o.allowResend === true,
     },
   };
@@ -88,8 +91,9 @@ export function issueKey(r: Pick<IssueRequest, "kind" | "courseId" | "personId" 
   return `a_${hash.slice(0, 40)}`;
 }
 
-export function programDocId(kind: AutoKind, courseId: string, moduleId: string | null): string {
-  return ["auto", courseId, kind, ...(moduleId ? [moduleId] : [])].join("_");
+/** `ownerId`: the batch, or the course when there is no batch. */
+export function programDocId(kind: AutoKind, ownerId: string, moduleId: string | null): string {
+  return ["auto", ownerId, kind, ...(moduleId ? [moduleId] : [])].join("_");
 }
 
 const LISTS: Record<AutoKind, { tab: string; code: string; subCategory: "Courses" | "Workshops" | "Webinars" }> = {

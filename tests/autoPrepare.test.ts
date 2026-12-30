@@ -87,12 +87,67 @@ describe("prepareProgram", () => {
   });
 });
 
+describe("a batch with its own Google Sheet", () => {
+  const SHEET = "1batchSheetOfTheOwner0000", OTHER = "1otherSheetOfTheOwner0000";
+  const inBatch = (sheetId: string, batchId: string, ...items: PrepareRequest["items"]): PrepareRequest =>
+    ({ courseId: "c1", batchId, batch: "Batch 1 of 2026", programTitle: "Pharmacovigilance", sheetId, items });
+  const m5 = { ...mod(5), tab: "COP M5" };
+  const cop = { ...course, tab: "COP" };
+
+  it("adds its tabs to that Sheet, with the given names, and shares it with nobody", async () => {
+    const out = await run(inBatch(SHEET, "b1", m5, cop));
+    expect(out).toEqual({ sheetId: SHEET, lists: [{ id: "auto_b1_module_completion_m5", tab: "COP M5" }, { id: "auto_b1_course_completion", tab: "COP" }] });
+    expect(h.script).toHaveBeenCalledWith("prepareAutoSheet", expect.objectContaining({ spreadsheetId: SHEET, tabs: ["COP M5", "COP"], editors: [] }));
+    expect(h.fs.docs.get("databases/auto_b1_module_completion_m5")).toMatchObject({
+      name: "Pharmacovigilance - Batch 1 of 2026 - Module 5 - COP", topic: "Pharmacovigilance", sheetId: SHEET, sheetTabName: "COP M5", autoCourseId: "c1",
+    });
+  });
+
+  it("keeps two batches of one course apart", async () => {
+    await run(inBatch(SHEET, "b1", m5));
+    expect(await run(inBatch(OTHER, "b2", m5))).toEqual({ sheetId: OTHER, lists: [{ id: "auto_b2_module_completion_m5", tab: "COP M5" }] });
+    expect(h.fs.docs.get("databases/auto_b1_module_completion_m5")).toMatchObject({ sheetId: SHEET });
+  });
+
+  it("changes nothing the second time", async () => {
+    await run(inBatch(SHEET, "b1", m5));
+    await run(inBatch(SHEET, "b1", m5));
+    expect(h.script).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves every list of the batch when its Sheet is changed, and nothing else about them", async () => {
+    await run(inBatch(SHEET, "b1", m5, cop));
+    Object.assign(h.fs.docs.get("databases/auto_b1_course_completion")!, { isLive: true, participantCount: 3 });
+    await run(inBatch(OTHER, "b1", m5));
+    expect(h.script).toHaveBeenLastCalledWith("prepareAutoSheet", expect.objectContaining({ spreadsheetId: OTHER, tabs: ["COP M5", "COP"] }));
+    expect(h.fs.docs.get("databases/auto_b1_course_completion")).toMatchObject({ sheetId: OTHER, isLive: true, participantCount: 3 });
+    expect(h.fs.docs.get("databases/auto_b1_module_completion_m5")).toMatchObject({ sheetId: OTHER });
+  });
+
+  it("does not bring back a deleted list when the Sheet is changed", async () => {
+    await run(inBatch(SHEET, "b1", m5, cop));
+    h.fs.docs.delete("databases/auto_b1_course_completion");
+    await run(inBatch(OTHER, "b1", m5));
+    expect(h.fs.docs.has("databases/auto_b1_course_completion")).toBe(false);
+  });
+});
+
 describe("parsePrepareRequest", () => {
   const raw = { courseId: "c1", programTitle: " =Pharma ", items: [{ kind: "workshop" }] };
   it("cleans the title", () => {
     expect(parsePrepareRequest(raw)).toEqual({ ok: true, value: { courseId: "c1", programTitle: "Pharma", items: [{ kind: "workshop", module: null }] } });
   });
+  it("takes a batch, its Sheet and its tab names", () => {
+    const own = { ...raw, batchId: "b1", batch: " Batch 1 ", sheetId: "1batchSheetOfTheOwner0000", items: [{ kind: "workshop", tab: " COP " }] };
+    expect(parsePrepareRequest(own)).toEqual({
+      ok: true, value: { courseId: "c1", batchId: "b1", batch: "Batch 1", sheetId: "1batchSheetOfTheOwner0000", programTitle: "Pharma", items: [{ kind: "workshop", module: null, tab: "COP" }] },
+    });
+  });
   it.each([
+    ["a bad batch id", { ...raw, batchId: "a/b" }], ["a Sheet link instead of its id", { ...raw, sheetId: "https://docs.google.com/x" }],
+    ["a Sheet without its batch", { ...raw, sheetId: "1batchSheetOfTheOwner0000" }],
+    ["an empty tab name", { ...raw, items: [{ kind: "workshop", tab: " " }] }],
+    ["two certificates in one tab", { ...raw, items: [{ kind: "workshop", tab: "COP" }, { kind: "webinar", tab: "cop" }] }],
     ["nothing", null], ["a bad course id", { ...raw, courseId: "a/b" }], ["no title", { ...raw, programTitle: "" }],
     ["no items", { ...raw, items: [] }], ["an unknown kind", { ...raw, items: [{ kind: "x" }] }],
     ["a module certificate without its module", { ...raw, items: [{ kind: "module_completion" }] }],
@@ -126,6 +181,12 @@ describe("the routes", () => {
     expect(await ask({ ...want(course), courseId: "c2" })).toBe(409);
     h.script.mockRejectedValueOnce(new Error("down"));
     expect(await ask({ ...want(course), courseId: "c3" })).toBe(502);
+  });
+  it("prepare says so when the batch's own Sheet cannot be opened", async () => {
+    h.script.mockResolvedValueOnce({ error: "You do not have permission to access the requested document." });
+    const res = await prepareRoute.POST(signed("/api/auto/prepare", { ...want(course), batchId: "b1", sheetId: "1batchSheetOfTheOwner0000" }));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toMatch(/Google Sheet could not be opened/);
   });
   it("options says which kinds are ready and never sends a signature", async () => {
     h.fs = fakeFirestore({

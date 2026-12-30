@@ -80,6 +80,15 @@ describe("claim", () => {
     });
     expect(h.changed).toEqual([LIST]);
   });
+  it("uses the batch's own list, and its Sheet and tab", async () => {
+    const own = "auto_b1_module_completion_m1";
+    h.fs.docs.set(`databases/${own}`, { ...doc(`databases/${LIST}`), sheetId: "batchSheet", sheetTabName: "COP M1" });
+    const rec = await claimed({ batchId: "b1" });
+    expect(rec.databaseId).toBe(own);
+    expect(h.fs.docs.has(PART)).toBe(false);
+    await deps().writeSheet(rec);
+    expect(h.script).toHaveBeenCalledWith("upsertRow", expect.objectContaining({ spreadsheetId: "batchSheet", tabName: "COP M1", matchBy: "certificateId" }));
+  });
   it("is busy for 90 seconds, then gives the same certificate back", async () => {
     const rec = await claimed();
     now += 89_000;

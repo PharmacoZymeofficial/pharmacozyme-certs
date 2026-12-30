@@ -32,6 +32,7 @@ describe("parseIssueRequest", () => {
     ["a blank module title", { module: { id: "m1", number: 1, title: " " } }],
     ["a master title without its wording", { kind: "master", module: null, masterTitle: "" }],
     ["a course id with a slash", { courseId: "a/b" }],
+    ["a batch id with a slash", { batchId: "a/b" }],
     ["a person id with a slash", { personId: "a/b" }],
     ["a signer id with a slash", { signerId: "a/b" }],
     ["a name over 120 letters", { studentName: "a".repeat(121) }],
@@ -74,6 +75,9 @@ describe("issueKey", () => {
   it("is steady and safe as a document id", () => {
     expect(issueKey(value())).toBe(issueKey(value({ studentName: "Other", email: "o@example.com" })));
     expect(issueKey(value())).toMatch(/^a_[0-9a-f]{40}$/);
+  });
+  it("stays the same in another batch of the course: one certificate per student", () => {
+    expect(issueKey(value({ batchId: "b2" }))).toBe(issueKey(value()));
   });
   it("differs by person, course, module and kind", () => {
     const keys = [
