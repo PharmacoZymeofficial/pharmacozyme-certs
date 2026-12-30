@@ -124,6 +124,14 @@ describe("a batch with its own Google Sheet", () => {
     expect(h.fs.docs.get("databases/auto_b1_module_completion_m5")).toMatchObject({ sheetId: OTHER });
   });
 
+  it("shares it with nobody either when a later call leaves the Sheet out", async () => {
+    await run(inBatch(SHEET, "b1", m5));
+    const later = inBatch(SHEET, "b1", cop);
+    delete later.sheetId;
+    expect((await run(later)).sheetId).toBe(SHEET);
+    expect(h.script).toHaveBeenLastCalledWith("prepareAutoSheet", expect.objectContaining({ spreadsheetId: SHEET, tabs: ["COP"], editors: [] }));
+  });
+
   it("does not bring back a deleted list when the Sheet is changed", async () => {
     await run(inBatch(SHEET, "b1", m5, cop));
     h.fs.docs.delete("databases/auto_b1_course_completion");

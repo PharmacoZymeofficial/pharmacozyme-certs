@@ -97,10 +97,12 @@ export async function prepareProgram(r: PrepareRequest, deps: PrepareDeps): Prom
     const [saved, ...docs] = await Promise.all([tx.get(program), ...lists.map((l) => tx.get(l.ref))]);
     const savedSheet: string = saved.data()?.sheetId ?? "";
     const sheetId = r.sheetId ?? savedSheet;
+    // Remembered: a later call may leave the Sheet out, and it is still not ours to share.
+    const ownSheet = !!r.sheetId || saved.data()?.ownSheet === true;
     const moved = !!savedSheet && sheetId !== savedSheet;
     const tabs: Record<string, string> = { ...saved.data()?.tabs };
     const missing = lists.filter((_, i) => !docs[i].exists);
-    if (savedSheet && !moved && missing.length === 0) return { sheetId, tabs, missing, moved, ready: true };
+    if (savedSheet && !moved && missing.length === 0) return { sheetId, tabs, missing, moved, ownSheet, ready: true };
 
     const now = deps.now().getTime();
     if ((saved.data()?.leaseUntil ?? 0) > now) throw new PrepareBusy();
@@ -109,7 +111,7 @@ export async function prepareProgram(r: PrepareRequest, deps: PrepareDeps): Prom
       tabs[l.id] ??= freeTab(l.item.tab ?? programInfo(l.item.kind, listsName, l.item.module?.number ?? null).tab, used);
     }
     tx.set(program, { leaseUntil: now + LEASE_MS }, { merge: true });
-    return { sheetId, tabs, missing, moved, ready: false };
+    return { sheetId, tabs, missing, moved, ownSheet, ready: false };
   });
 
   const done = (sheetId: string): Prepared => ({ sheetId, lists: lists.map((l) => ({ id: l.id, tab: plan.tabs[l.id] })) });
@@ -120,12 +122,12 @@ export async function prepareProgram(r: PrepareRequest, deps: PrepareDeps): Prom
       spreadsheetId: plan.sheetId,
       title: `${r.programTitle} - Automatic certificates`,
       tabs: plan.moved ? Object.values(plan.tabs) : plan.missing.map((l) => plan.tabs[l.id]),
-      editors: r.sheetId ? [] : await deps.editors(), // who may see the batch's own Sheet is its owner's choice
+      editors: plan.ownSheet ? [] : await deps.editors(), // who may see the batch's own Sheet is its owner's choice
     });
     // The script reports its own failures as a normal answer.
     if (res?.error || !res?.spreadsheetId) {
       const why = res?.error || "Google did not return a Sheet.";
-      throw r.sheetId ? new SheetProblem(why) : new Error(why);
+      throw plan.ownSheet ? new SheetProblem(why) : new Error(why);
     }
     const sheetId = res.spreadsheetId;
 
@@ -143,7 +145,7 @@ export async function prepareProgram(r: PrepareRequest, deps: PrepareDeps): Prom
           sheetId, sheetTabName: plan.tabs[id], linkedSheet: true, autoKind: item.kind, autoCourseId: r.courseId,
         });
       }
-      tx.set(program, { title: r.programTitle, sheetId, tabs: plan.tabs, leaseUntil: 0 }, { merge: true });
+      tx.set(program, { title: r.programTitle, sheetId, tabs: plan.tabs, ownSheet: plan.ownSheet, leaseUntil: 0 }, { merge: true });
     });
     return done(sheetId);
   } catch (e) {
