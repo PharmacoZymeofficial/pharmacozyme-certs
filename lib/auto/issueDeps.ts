@@ -27,6 +27,10 @@ const EMAIL_HEADINGS: Record<AutoKind, string> = {
   master: "Master Title",
 };
 
+/** Different for every certificate: Gmail folds emails with the same subject into one. */
+const emailSubject = (q: IssueRequest) =>
+  `Your ${q.module ? `Module ${q.module.number} ` : ""}${EMAIL_HEADINGS[q.kind]}: ${q.programTitle}`;
+
 const listRef = (id: string) => getAdminDb().collection("databases").doc(id);
 const fileName = (rec: AutoRecord) => `${rec.request.studentName.replace(/[^a-zA-Z0-9]/g, "_")}_${rec.certId}.pdf`;
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
@@ -198,7 +202,7 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
     async sendEmail(rec, pdf, sender) {
       const q = rec.request;
       const out = await sendCertificateEmail({
-        sender, toEmail: q.email, toName: q.studentName, subject: `Your certificate: ${q.programTitle}`,
+        sender, toEmail: q.email, toName: q.studentName, subject: emailSubject(q),
         html: buildEmailHtml({
           name: q.studentName, certificateId: rec.certId, emailMessage: "", driveLink: rec.driveLink, pdfBase64: "attached",
           email: q.email, orgName: BREVO_SENDERS[sender]?.name ?? "PharmacoZyme", heading: EMAIL_HEADINGS[q.kind],

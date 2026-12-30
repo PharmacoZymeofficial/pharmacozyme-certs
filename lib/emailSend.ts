@@ -160,12 +160,39 @@ export function buildEmailHtml(p: {
 export type SendOutcome = "sent" | "limit" | "refused" | "unsure";
 
 const SEND_TIMEOUT_MS = 20_000;
+const CHECK_TIMEOUT_MS = 8_000;
+/** Stop a little early: several certificates go out at once, and other emails share the account. */
+const KEEP_BACK = 10;
+const USED_UP = "Today's emails are used up. It will be sent when there are emails left.";
+
+/**
+ * Null when there is room for one more email. Over its daily limit Brevo still
+ * says yes and then holds the email, so its yes alone does not mean "sent".
+ */
+async function noRoom(apiKey: string): Promise<{ outcome: SendOutcome; detail: string } | null> {
+  try {
+    const res = await fetch("https://api.brevo.com/v3/account", {
+      headers: { "api-key": apiKey, accept: "application/json" }, cache: "no-store", signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    if (res.status === 401 || res.status === 403) return { outcome: "refused", detail: `The email service refused the sender (${res.status}).` };
+    if (!res.ok) throw new Error(`Brevo account ${res.status}`);
+    const { plan } = (await res.json()) as { plan?: { type?: string; creditsType?: string; credits?: number }[] };
+    const counted = (plan ?? []).filter((p) => p.type !== "sms" && p.creditsType === "sendLimit" && typeof p.credits === "number");
+    if (counted.length === 0) return null; // a plan without a limit
+    return counted.reduce((sum, p) => sum + p.credits!, 0) < KEEP_BACK ? { outcome: "limit", detail: USED_UP } : null;
+  } catch (e) {
+    console.error("Could not read the emails left", e);
+    return { outcome: "limit", detail: "Could not check how many emails are left. It will be tried again later." };
+  }
+}
 
 export async function sendCertificateEmail(p: {
   sender: string; toEmail: string; toName: string; subject: string; html: string; pdfBase64: string; fileName: string;
 }): Promise<{ outcome: SendOutcome; detail: string }> {
   const sender = BREVO_SENDERS[p.sender];
   if (!sender?.apiKey) return { outcome: "refused", detail: "The sender email is not set up." };
+  const full = await noRoom(sender.apiKey);
+  if (full) return full;
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), SEND_TIMEOUT_MS);
   try {

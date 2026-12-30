@@ -39,11 +39,16 @@ describe("sendCertificateEmail", () => {
   const key = BREVO_SENDERS[SENDER].apiKey;
   beforeEach(() => { BREVO_SENDERS[SENDER].apiKey = "k"; });
   afterEach(() => { BREVO_SENDERS[SENDER].apiKey = key; vi.unstubAllGlobals(); vi.useRealTimers(); });
-  const answer = (status: number, body: unknown = {}) => {
-    const f = vi.fn(async () => new Response(JSON.stringify(body), { status }));
-    vi.stubGlobal("fetch", f);
+  const plenty = { plan: [{ type: "free", creditsType: "sendLimit", credits: 300 }, { type: "sms", creditsType: "sendLimit", credits: 0 }] };
+  /** Answers the "how many are left" question with `account`, and the sending itself with `status`. Returns the sending calls. */
+  const answer = (status: number, body: unknown = {}, account: { status?: number; body?: unknown } = {}) => {
+    const f = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify(body), { status }));
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => (url.endsWith("/account")
+      ? new Response(JSON.stringify(account.body ?? plenty), { status: account.status ?? 200 })
+      : f(url, init)));
     return f;
   };
+  const left = (...credits: number[]) => ({ body: { plan: [...credits.map((c) => ({ type: "free", creditsType: "sendLimit", credits: c })), { type: "sms", creditsType: "sendLimit", credits: 500 }] } });
 
   it.each([
     [201, "sent"], [402, "limit"], [429, "limit"], [400, "refused"], [401, "refused"], [403, "refused"], [500, "unsure"], [503, "unsure"],
@@ -55,21 +60,52 @@ describe("sendCertificateEmail", () => {
   it("attaches the certificate and names the sender", async () => {
     const f = answer(201);
     await send();
-    const body = JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    const body = JSON.parse(f.mock.calls[0][1].body as string);
     expect(body.attachment).toEqual([{ content: "AAAA", name: "c.pdf" }]);
     expect(body.sender).toEqual({ name: "PZ Academy", email: SENDER });
   });
 
-  it("is unsure when the connection breaks", async () => {
+  // Brevo accepts an email over the daily limit and holds it, so "accepted" would be a lie.
+  it.each([[0], [9]])("does not send with %i emails left", async (n) => {
+    const f = answer(201, {}, left(n));
+    const out = await send();
+    expect(out.outcome).toBe("limit");
+    expect(out.detail).toContain("used up");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("sends with 10 left, and adds bought emails to the free ones", async () => {
+    answer(201, {}, left(10));
+    expect((await send()).outcome).toBe("sent");
+    answer(201, {}, left(0, 40));
+    expect((await send()).outcome).toBe("sent");
+  });
+  it("waits when the number left cannot be asked", async () => {
+    const f = answer(201, {}, { status: 500 });
+    expect((await send()).outcome).toBe("limit");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("socket"); }));
+    expect((await send()).outcome).toBe("limit");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("is refused when the key is wrong", async () => {
+    const f = answer(201, {}, { status: 401 });
+    expect((await send()).outcome).toBe("refused");
+    expect(f).not.toHaveBeenCalled();
+  });
+  it("sends on a plan without a limit", async () => {
+    answer(201, {}, { body: { plan: [{ type: "unlimited" }] } });
+    expect((await send()).outcome).toBe("sent");
+  });
+
+  it("is unsure when the connection breaks", async () => {
+    answer(201).mockRejectedValue(new Error("socket"));
     expect((await send()).outcome).toBe("unsure");
   });
 
   it("is unsure when there is no answer in 20 seconds", async () => {
     vi.useFakeTimers();
-    vi.stubGlobal("fetch", vi.fn((_u: string, init: RequestInit) => new Promise((_, no) => {
+    answer(201).mockImplementation((_u, init) => new Promise((_, no) => {
       init.signal!.addEventListener("abort", () => no(new Error("aborted")));
-    })));
+    }));
     const p = send();
     await vi.advanceTimersByTimeAsync(20_000);
     expect((await p).outcome).toBe("unsure");

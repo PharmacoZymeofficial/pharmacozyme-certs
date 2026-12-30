@@ -205,7 +205,7 @@ describe("sendEmail", () => {
   it("attaches the PDF, escapes the name and logs only a count", async () => {
     const rec = await claimed();
     expect((await deps().sendEmail(rec, new Uint8Array([1]), "info@pzacademy.pharmacozyme.com")).outcome).toBe("sent");
-    expect(h.mails[0]).toMatchObject({ sender: "info@pzacademy.pharmacozyme.com", toEmail: "ayesha@example.com", subject: "Your certificate: Pharmacovigilance", pdfBase64: "AQ==" });
+    expect(h.mails[0]).toMatchObject({ sender: "info@pzacademy.pharmacozyme.com", toEmail: "ayesha@example.com", subject: "Your Module 1 Certificate of Completion: Pharmacovigilance", pdfBase64: "AQ==" });
     expect(h.mails[0].html).toContain("Ayesha &lt;b&gt;Khan");
     const logs = [...h.fs.docs].filter(([k]) => k.startsWith("activity_logs/")).map(([, v]) => v);
     expect(logs).toHaveLength(1);
@@ -219,6 +219,22 @@ describe("sendEmail", () => {
     const rec = await claimed();
     await deps().sendEmail({ ...rec, request: { ...rec.request, kind } }, new Uint8Array([1]), "info@pzacademy.pharmacozyme.com");
     expect(h.mails[0].html).toContain(`Certificate of ${word}`);
+  });
+  // Gmail folds emails with the same subject into one, and a student would miss the others.
+  it("gives every certificate of one course its own subject", async () => {
+    const rec = await claimed();
+    const kinds = [["course_completion", 0], ["module_completion", 5], ["module_completion", 6], ["excellence", 0], ["master", 0]] as const;
+    for (const [kind, number] of kinds) {
+      const part = number ? { id: `m${number}`, number, title: "T" } : null;
+      await deps().sendEmail({ ...rec, request: { ...rec.request, kind, module: part } }, new Uint8Array([1]), "info@pzacademy.pharmacozyme.com");
+    }
+    expect(h.mails.map((m) => m.subject)).toEqual([
+      "Your Certificate of Completion: Pharmacovigilance",
+      "Your Module 5 Certificate of Completion: Pharmacovigilance",
+      "Your Module 6 Certificate of Completion: Pharmacovigilance",
+      "Your Certificate of Excellence: Pharmacovigilance",
+      "Your Master Title: Pharmacovigilance",
+    ]);
   });
   it("counts nothing when it was not sent", async () => {
     const rec = await claimed();
