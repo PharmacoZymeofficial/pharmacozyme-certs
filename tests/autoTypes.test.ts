@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   AUTO_KINDS, autoFieldValues, issueDateText, issueKey, missingTemplateFields,
-  parseIssueRequest, programDocId, programInfo, type IssueRequest,
+  numberPrefix, parseIssueRequest, programDocId, programInfo, serialId, type IssueRequest,
 } from "@/lib/auto/types";
 
 const base = {
@@ -35,10 +35,17 @@ describe("parseIssueRequest", () => {
     ["a batch id with a slash", { batchId: "a/b" }],
     ["a person id with a slash", { personId: "a/b" }],
     ["a signer id with a slash", { signerId: "a/b" }],
+    ["a number start that is not one", { idStart: "CPC B1" }],
+    ["an empty number start", { idStart: "" }],
     ["a name over 120 letters", { studentName: "a".repeat(121) }],
     ["a title over 200 letters", { programTitle: "a".repeat(201) }],
   ])("refuses %s", (_what, patch) => {
     expect(parse(patch).ok).toBe(false);
+  });
+
+  it("takes how the numbers start, and works without it for a certificate that has its number", () => {
+    expect(value({ idStart: "PZ-CPC-B1" }).idStart).toBe("PZ-CPC-B1");
+    expect(value()).not.toHaveProperty("idStart");
   });
 
   it("refuses something that is not an object", () => {
@@ -154,4 +161,17 @@ describe("printed values", () => {
   it("uses the day in Pakistan", () => {
     expect(issueDateText(new Date("2026-12-24T20:00:00Z"))).toBe("December 25, 2026");
   });
+});
+
+describe("certificate numbers", () => {
+  const start = { idStart: "PZ-CPC-B1" };
+  it.each([
+    ["PZ-CPC-B1-M3-COP", {}],
+    ["PZ-CPC-B1-COP", { kind: "course_completion" }],
+    ["PZ-CPC-B1-COE", { kind: "excellence" }],
+    ["PZ-CPC-B1-MOP", { kind: "master", masterTitle: "Master of X" }],
+    ["PZ-WBN-22-COP", { kind: "webinar", idStart: "PZ-WBN-22" }],
+    ["PZ-TEST-CPC-B1-M3-COP", { idStart: "PZ-TEST-CPC-B1" }],
+  ])("%s", (prefix, patch) => expect(numberPrefix(value({ ...start, ...patch }))).toBe(prefix));
+  it("has at least three digits", () => expect([1, 42, 1000].map((n) => serialId("PZ-X-COP", n))).toEqual(["PZ-X-COP-001", "PZ-X-COP-042", "PZ-X-COP-1000"]));
 });

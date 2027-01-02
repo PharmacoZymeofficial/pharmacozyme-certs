@@ -35,7 +35,7 @@ export interface IssueResult {
   reason: string;
 }
 
-export type Claim = { record: AutoRecord; deleted?: boolean } | { busy: true } | { missingList: true };
+export type Claim = { record: AutoRecord; deleted?: boolean } | { busy: true } | { missingList: true } | { missingStart: true };
 
 export interface IssueDeps {
   now(): Date;
@@ -79,6 +79,7 @@ export async function issueCertificate(r: IssueRequest, deps: IssueDeps): Promis
   const claim = await deps.claim(r, key);
   if ("busy" in claim) return result("retry", "Already being made");
   if ("missingList" in claim) return result("needs_you", "This course is not set up in the certificate app yet.");
+  if ("missingStart" in claim) return result("needs_you", "Open Setup in PZ Academy and say how the certificate numbers start. Then try again.");
 
   let rec = claim.record;
   const save = async (patch: Partial<AutoRecord>) => {

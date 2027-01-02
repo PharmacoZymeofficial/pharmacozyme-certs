@@ -1,7 +1,6 @@
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, type Transaction } from "firebase-admin/firestore";
 import { logActivity } from "@/lib/activity";
 import { callAppsScript } from "@/lib/appsScript";
-import { newCertificateId } from "@/lib/certificateId";
 import { RenderProblem, renderCertificatePdf, type RenderPositions } from "@/lib/certificateRender";
 import { BREVO_SENDERS, buildEmailHtml, sendCertificateEmail } from "@/lib/emailSend";
 import { getAdminDb } from "@/lib/firebase.admin";
@@ -12,11 +11,15 @@ import type { AutoRecord, IssueDeps } from "@/lib/auto/issue";
 import { missingTemplateFields, optionalFields, type AutoKind } from "@/lib/auto/kinds";
 import { getAutoSettings } from "@/lib/auto/settings";
 import { getSigner } from "@/lib/auto/signers";
-import { autoFieldValues, issueDateText, programDocId, type IssueRequest } from "@/lib/auto/types";
+import { autoFieldValues, issueDateText, numberPrefix, programDocId, serialId, type IssueRequest } from "@/lib/auto/types";
 
 /** The real services behind issueCertificate: Firestore, Drive, Sheets, Brevo. */
 const LEASE_MS = 90_000;
 const RECORDS = "autoCertificates";
+/** One document for each start of a number, with the last one given: {"PZ-CPC-B1-M1-COP": { last: 12 }}. */
+const COUNTERS = "certCounters";
+const IN_MAX = 30; // what a Firestore `in` query accepts
+const MAX_LOOKS = 40;
 
 const EMAIL_HEADINGS: Record<AutoKind, string> = {
   course_completion: "Certificate of Completion",
@@ -47,6 +50,25 @@ export function certificateEmail(q: IssueRequest, certId: string, sender: string
 const listRef = (id: string) => getAdminDb().collection("databases").doc(id);
 const fileName = (rec: AutoRecord) => `${rec.request.studentName.replace(/[^a-zA-Z0-9]/g, "_")}_${rec.certId}.pdf`;
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
+
+/**
+ * The next number nobody has, made by hand or not. Certificates made by hand are only
+ * participants, so both places are searched. Reads only: the caller saves `serial`.
+ */
+async function nextNumber(tx: Transaction, prefix: string, last: number): Promise<{ certId: string; serial: number }> {
+  const db = getAdminDb();
+  for (let look = 0, first = last + 1; look < MAX_LOOKS; look++, first += IN_MAX) {
+    const ids = Array.from({ length: IN_MAX }, (_, i) => serialId(prefix, first + i));
+    const [certificates, participants] = await Promise.all([
+      tx.get(db.collection("certificates").where("uniqueCertId", "in", ids)),
+      tx.get(db.collectionGroup("participants").where("certificateId", "in", ids)),
+    ]);
+    const taken = new Set([...certificates.docs.map((d) => d.data().uniqueCertId), ...participants.docs.map((d) => d.data().certificateId)]);
+    const free = ids.findIndex((id) => !taken.has(id));
+    if (free >= 0) return { certId: ids[free], serial: first + free };
+  }
+  throw new Error(`No free number found for ${prefix}`);
+}
 
 /** The script reports its own failures as a normal answer. */
 async function script(action: string, payload: Record<string, unknown>) {
@@ -162,7 +184,12 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
           return { record: { ...old, ...patch } };
         }
 
-        const certId = newCertificateId(at.getFullYear());
+        const prefix = numberPrefix(r);
+        if (!prefix) return { missingStart: true as const };
+        // Every new certificate of this kind goes through this one document, so no two get the same number.
+        const counter = db.collection(COUNTERS).doc(prefix);
+        const { certId, serial } = await nextNumber(tx, prefix, (await tx.get(counter)).data()?.last ?? 0);
+        tx.set(counter, { last: serial });
         const url = buildCertificateUrl(certId);
         const issueDate = issueDateText(at);
         const createdAt = at.toISOString();
@@ -183,7 +210,7 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
           verificationUrl: url, databaseId: listId, participantId: key, createdAt, auto: true,
         });
         return { record };
-      });
+      }, { maxAttempts: 10 }); // several are made at once, and they all want the next number
       if ("record" in out && !("deleted" in out)) namesChanged(listId);
       return out;
     },

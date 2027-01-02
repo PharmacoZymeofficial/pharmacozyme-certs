@@ -23,10 +23,13 @@ export interface IssueRequest {
   signerId: string;
   /** An admin chose to send again an email whose outcome was unsure. */
   allowResend: boolean;
+  /** How the certificate numbers of this batch start: "PZ-CPC-B1". Needed for every new certificate. */
+  idStart?: string;
 }
 
 const MAX_NAME = 120;
 const MAX_TITLE = 200;
+const ID_START = /^PZ(-[A-Z0-9]{1,12}){1,6}$/;
 const EMAIL = /^[a-z0-9_][^\s@"<>,;]*@[^\s@"<>,;]+\.[^\s@"<>,;]{2,}$/;
 
 /** One tidy line. Leading = + - @ are dropped: a Google Sheet would run them as a formula. */
@@ -58,6 +61,7 @@ export function parseIssueRequest(v: unknown): { ok: true; value: IssueRequest }
   if (!isAutoKind(o.kind)) return no("Unknown kind of certificate.");
   if (!isSafeId(o.courseId) || !isSafeId(o.personId) || !isSafeId(o.signerId)) return no("A course, student or signer id is not valid.");
   if (o.batchId !== undefined && !isSafeId(o.batchId)) return no("The batch id is not valid.");
+  if (o.idStart !== undefined && (typeof o.idStart !== "string" || !ID_START.test(o.idStart))) return no("The start of the certificate numbers is not valid.");
 
   const text = {
     programTitle: cleanText(o.programTitle), masterTitle: cleanText(o.masterTitle),
@@ -81,6 +85,7 @@ export function parseIssueRequest(v: unknown): { ok: true; value: IssueRequest }
     value: {
       kind: o.kind, courseId: o.courseId, ...(o.batchId !== undefined ? { batchId: o.batchId as string } : {}), personId: o.personId, ...text, module: mod,
       studentName, email, signerId: o.signerId, allowResend: o.allowResend === true,
+      ...(o.idStart !== undefined ? { idStart: o.idStart as string } : {}),
     },
   };
 }
@@ -110,6 +115,14 @@ export function programInfo(kind: AutoKind, programTitle: string, moduleNumber: 
   const mod = kind === "module_completion" ? `Module ${moduleNumber}` : null;
   return { name: [programTitle, ...(mod ? [mod] : []), code].join(" - "), tab: mod ?? tab, subCategory };
 }
+
+/** Everything before the count: "PZ-CPC-B1-M1-COP". null = the batch does not say how its numbers start. */
+export function numberPrefix(r: Pick<IssueRequest, "kind" | "module" | "idStart">): string | null {
+  if (!r.idStart) return null;
+  return [r.idStart, ...(r.module ? [`M${r.module.number}`] : []), LISTS[r.kind].code].join("-");
+}
+
+export const serialId = (prefix: string, n: number) => `${prefix}-${String(n).padStart(3, "0")}`;
 
 export function autoFieldValues(
   r: IssueRequest,

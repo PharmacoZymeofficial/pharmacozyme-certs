@@ -37,9 +37,18 @@ export function fakeFirestore(seed: Record<string, Data> = {}) {
       delete: async () => { docs.delete(path); },
     };
   }
+  /** Only `in`. */
+  const search = (paths: () => string[]) => (field: string, op: string, values: unknown[]) => {
+    if (op !== "in" || values.length > 30) throw new Error("only `in` with up to 30 values");
+    return { get: async () => {
+      const hits = paths().filter((k) => values.includes(docs.get(k)![field]));
+      return { docs: hits.map(snap), empty: hits.length === 0, size: hits.length };
+    } };
+  };
   function collection(path: string) {
     const depth = path.split("/").length + 1;
     return {
+      where: search(() => [...docs.keys()].filter((k) => k.startsWith(`${path}/`) && k.split("/").length === depth)),
       doc: (id?: string) => doc(`${path}/${id ?? `auto${++auto}`}`),
       add: async (d: Data) => { const r = doc(`${path}/auto${++auto}`); await r.set(d); return r; },
       get: async () => {
@@ -53,11 +62,12 @@ export function fakeFirestore(seed: Record<string, Data> = {}) {
   let queue: Promise<unknown> = Promise.resolve();
   const db = {
     collection,
+    collectionGroup: (name: string) => ({ where: search(() => [...docs.keys()].filter((k) => k.split("/").at(-2) === name)) }),
     runTransaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
       const run = queue.then(async () => {
         const later: (() => void)[] = [];
         const out = await fn({
-          get: async (r: Ref) => snap(r.path),
+          get: async (r: Ref) => (r.path ? snap(r.path) : r.get()),
           set: (r: Ref, d: Data, o?: { merge?: boolean }) => { later.push(() => put(r.path, d, o?.merge)); },
           update: (r: Ref, d: Data) => { later.push(() => change(r.path, d)); },
         });

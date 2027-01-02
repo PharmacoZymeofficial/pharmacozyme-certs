@@ -16,7 +16,7 @@ function world() {
   const w = {
     calls: [] as string[], now: 1_000_000, settings: readSettings(SETTINGS), store: new Map<string, AutoRecord>(),
     fail: {} as Record<string, Error | undefined>, outcome: "sent" as SendOutcome, png: new Uint8Array([1]) as Uint8Array | null, signer: true,
-    missingList: false, deleted: false, stateWhenSending: "", live: undefined as boolean | undefined, templates: [] as string[],
+    missingList: false, missingStart: false, deleted: false, stateWhenSending: "", live: undefined as boolean | undefined, templates: [] as string[],
   };
   const step = (name: string) => { w.calls.push(name); if (w.fail[name]) throw w.fail[name]; };
   const deps: IssueDeps = {
@@ -26,6 +26,7 @@ function world() {
     claim: async (r, key) => {
       step("claim");
       if (w.missingList) return { missingList: true };
+      if (w.missingStart) return { missingStart: true };
       const old = w.store.get(key);
       if (old && old.leaseUntil > w.now) return { busy: true };
       const record: AutoRecord = old ?? {
@@ -103,6 +104,11 @@ describe("refusing before anything is written", () => {
   it("a course that was never set up", async () => {
     t.w.missingList = true;
     expect((await t.run()).status).toBe("needs_you");
+    expect(t.w.calls).toEqual(["claim"]);
+  });
+  it("a batch that does not say how its numbers start", async () => {
+    t.w.missingStart = true;
+    expect(await t.run()).toMatchObject({ status: "needs_you", reason: expect.stringMatching(/numbers start/) });
     expect(t.w.calls).toEqual(["claim"]);
   });
   it("someone else is making it", async () => {

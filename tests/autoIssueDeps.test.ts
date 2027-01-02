@@ -30,10 +30,11 @@ import * as sampleRoute from "@/app/api/auto/sample/route";
 
 const r: IssueRequest = {
   kind: "module_completion", courseId: "c1", personId: "p1", programTitle: "Pharmacovigilance", module: { id: "m1", number: 1, title: "Signals" },
-  masterTitle: "", quizPlace: "", batch: "", studentName: "Ayesha <b>Khan", email: "ayesha@example.com", signerId: "s1", allowResend: false,
+  masterTitle: "", quizPlace: "", batch: "", studentName: "Ayesha <b>Khan", email: "ayesha@example.com", signerId: "s1", allowResend: false, idStart: "PZ-PV-B1",
 };
 const LIST = "auto_c1_module_completion_m1";
 const KEY = issueKey(r);
+const COUNTER = "certCounters/PZ-PV-B1-M1-COP";
 const REC = `autoCertificates/${KEY}`, PART = `databases/${LIST}/participants/${KEY}`, CERT = `certificates/${KEY}`;
 const doc = (p: string) => h.fs.docs.get(p)!;
 const box = (sourceField: string) => ({ id: sourceField, text: "", x: 1, y: 1, sourceField });
@@ -67,8 +68,8 @@ describe("claim", () => {
   it("writes the record, the participant and the certificate together", async () => {
     const rec = await claimed();
     expect(rec).toMatchObject({ key: KEY, databaseId: LIST, issueDate: "December 25, 2026", emailState: "none", sheetDone: false, driveFileId: "" });
-    expect(rec.certId).toMatch(/^PZ-2026-[0-9A-F]{8}$/);
-    expect(h.fs.writes.sort()).toEqual([REC, PART, CERT].sort());
+    expect(rec.certId).toBe("PZ-PV-B1-M1-COP-001");
+    expect(h.fs.writes.sort()).toEqual([REC, PART, CERT, COUNTER].sort());
     expect(doc(PART)).toMatchObject({
       name: "Ayesha <b>Khan", email: "ayesha@example.com", certificateId: rec.certId, status: "generated", issueDate: "December 25, 2026",
       driveLink: "", emailSent: false, signerId: "s1", customFields: {}, auto: true,
@@ -128,6 +129,57 @@ describe("claim", () => {
     expect(await deps().claim(r, KEY)).toMatchObject({ deleted: true });
     expect(h.fs.docs.has(PART)).toBe(false);
     expect(h.fs.docs.has(CERT)).toBe(false);
+  });
+});
+
+describe("the certificate number", () => {
+  const give = async (personId: string, over: Partial<IssueRequest> = {}) => {
+    const q = { ...r, personId, ...over };
+    const c = await deps().claim(q, issueKey(q));
+    if (!("record" in c)) throw new Error(JSON.stringify(c));
+    return c.record.certId;
+  };
+  const list = (kind: string) => h.fs.docs.set(`databases/auto_c1_${kind}`, { ...doc(`databases/${LIST}`) });
+
+  it("counts up, also for certificates made at the same moment", async () => {
+    expect(await Promise.all(["a", "b", "c"].map((p) => give(p)))).toEqual(["PZ-PV-B1-M1-COP-001", "PZ-PV-B1-M1-COP-002", "PZ-PV-B1-M1-COP-003"]);
+  });
+  it("counts each kind of certificate apart", async () => {
+    for (const k of ["course_completion", "excellence", "master"]) list(k);
+    await give("a");
+    expect(await give("a", { kind: "course_completion", module: null })).toBe("PZ-PV-B1-COP-001");
+    expect(await give("a", { kind: "excellence", module: null })).toBe("PZ-PV-B1-COE-001");
+    expect(await give("a", { kind: "master", module: null, masterTitle: "Master" })).toBe("PZ-PV-B1-MOP-001");
+  });
+  it("goes on after the numbers of certificates made by hand", async () => {
+    for (let n = 1; n <= 37; n++) h.fs.docs.set(`databases/byhand/participants/x${n}`, { certificateId: `PZ-PV-B1-M1-COP-${String(n).padStart(3, "0")}` });
+    expect(await give("a")).toBe("PZ-PV-B1-M1-COP-038");
+    expect(await give("b")).toBe("PZ-PV-B1-M1-COP-039");
+  });
+  it("skips a number that only the certificates collection knows", async () => {
+    h.fs.docs.set("certificates/old", { uniqueCertId: "PZ-PV-B1-M1-COP-001" });
+    expect(await give("a")).toBe("PZ-PV-B1-M1-COP-002");
+  });
+  it("does not use the number of a deleted certificate again", async () => {
+    await claimed();
+    h.fs.docs.delete(PART); h.fs.docs.delete(CERT); h.fs.docs.delete(REC);
+    expect(await give("b")).toBe("PZ-PV-B1-M1-COP-002");
+  });
+  it("writes four digits after 999", async () => {
+    h.fs.docs.set(COUNTER, { last: 999 });
+    expect(await give("a")).toBe("PZ-PV-B1-M1-COP-1000");
+  });
+  it("makes nothing without a start, and never a random number", async () => {
+    const old = { ...r }; delete old.idStart;
+    expect(await deps().claim(old, KEY)).toEqual({ missingStart: true });
+    expect(h.fs.writes).toEqual([]);
+  });
+  it("still finishes one that already has its number, even a random one", async () => {
+    await claimed();
+    for (const p of [REC, PART]) Object.assign(doc(p), p === REC ? { certId: "PZ-2027-8F33AE0D", leaseUntil: 0 } : { certificateId: "PZ-2027-8F33AE0D" });
+    const old = { ...r }; delete old.idStart;
+    expect(await deps().claim(old, KEY)).toMatchObject({ record: { certId: "PZ-2027-8F33AE0D" } });
+    expect(doc(COUNTER)).toEqual({ last: 1 });
   });
 });
 
