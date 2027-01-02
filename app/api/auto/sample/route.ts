@@ -7,12 +7,16 @@ import { issueDateText, parseIssueRequest } from "@/lib/auto/types";
 
 export const maxDuration = 60;
 
-/** A sample of what a course's certificate will look like. Writes nothing, sends nothing. */
+/**
+ * A sample of what a course's certificate will look like, with a long made-up name,
+ * or with the student's own (`ownName`). Writes nothing, sends nothing.
+ */
 export async function POST(request: Request) {
   const call = await readBridgeRequest(request);
   if (!call.ok) return call.response;
-  const body = call.body && typeof call.body === "object" ? call.body : {};
-  const parsed = parseIssueRequest({ ...body, studentName: "Ayesha Khan Yousafzai", email: "sample@example.com", personId: "sample" });
+  const body = (call.body && typeof call.body === "object" ? call.body : {}) as Record<string, unknown>;
+  const madeUp = body.ownName === true ? {} : { studentName: "Ayesha Khan Yousafzai" };
+  const parsed = parseIssueRequest({ ...body, ...madeUp, email: "sample@example.com", personId: "sample" });
   if (!parsed.ok) return Response.json({ error: parsed.reason }, { status: 400 });
 
   const r = parsed.value;

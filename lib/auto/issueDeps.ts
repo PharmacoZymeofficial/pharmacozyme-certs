@@ -31,6 +31,19 @@ const EMAIL_HEADINGS: Record<AutoKind, string> = {
 const emailSubject = (q: IssueRequest) =>
   `Your ${q.module ? `Module ${q.module.number} ` : ""}${EMAIL_HEADINGS[q.kind]}: ${q.programTitle}`;
 
+/** The email itself. The preview in PZ Academy uses it too, so both are always the same. */
+export function certificateEmail(q: IssueRequest, certId: string, sender: string, driveLink = "") {
+  const orgName = BREVO_SENDERS[sender]?.name ?? "PharmacoZyme";
+  return {
+    orgName,
+    subject: emailSubject(q),
+    html: buildEmailHtml({
+      name: q.studentName, certificateId: certId, emailMessage: "", driveLink, pdfBase64: "attached",
+      email: q.email, orgName, heading: EMAIL_HEADINGS[q.kind],
+    }),
+  };
+}
+
 const listRef = (id: string) => getAdminDb().collection("databases").doc(id);
 const fileName = (rec: AutoRecord) => `${rec.request.studentName.replace(/[^a-zA-Z0-9]/g, "_")}_${rec.certId}.pdf`;
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64");
@@ -201,12 +214,9 @@ export function createIssueDeps(now: () => Date = () => new Date()): IssueDeps {
 
     async sendEmail(rec, pdf, sender) {
       const q = rec.request;
+      const { subject, html } = certificateEmail(q, rec.certId, sender, rec.driveLink);
       const out = await sendCertificateEmail({
-        sender, toEmail: q.email, toName: q.studentName, subject: emailSubject(q),
-        html: buildEmailHtml({
-          name: q.studentName, certificateId: rec.certId, emailMessage: "", driveLink: rec.driveLink, pdfBase64: "attached",
-          email: q.email, orgName: BREVO_SENDERS[sender]?.name ?? "PharmacoZyme", heading: EMAIL_HEADINGS[q.kind],
-        }),
+        sender, toEmail: q.email, toName: q.studentName, subject, html,
         pdfBase64: base64(pdf), fileName: fileName(rec),
       });
       if (out.outcome === "sent") {

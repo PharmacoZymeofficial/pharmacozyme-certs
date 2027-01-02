@@ -25,6 +25,7 @@ import { signBridge } from "@/lib/auto/bridgeAuth";
 import { issueCertificate } from "@/lib/auto/issue";
 import { deleteCertificateCascade } from "@/lib/certCascade";
 import * as issueRoute from "@/app/api/auto/issue/route";
+import * as previewRoute from "@/app/api/auto/preview/route";
 import * as sampleRoute from "@/app/api/auto/sample/route";
 
 const r: IssueRequest = {
@@ -279,7 +280,7 @@ describe("the routes", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
 
   it("refuse an unsigned call without touching the database", async () => {
-    for (const post of [issueRoute.POST, sampleRoute.POST]) {
+    for (const post of [issueRoute.POST, sampleRoute.POST, previewRoute.POST]) {
       expect((await post(new Request("https://x/api/auto/issue", { method: "POST", body: JSON.stringify(r) }))).status).toBe(401);
     }
     expect(h.fs.reads()).toBe(0);
@@ -310,5 +311,32 @@ describe("the routes", () => {
     const res = await sampleRoute.POST(signed("/api/auto/sample", { kind, courseId, programTitle, module, signerId: "gone" }));
     expect(res.status).toBe(422);
     expect((await res.json()).error).toMatch(/mentor/i);
+  });
+  it("sample prints the student's own name only when asked to", async () => {
+    await sampleRoute.POST(signed("/api/auto/sample", r));
+    await sampleRoute.POST(signed("/api/auto/sample", { ...r, ownName: true }));
+    expect(h.drawn.map((d) => d.recipientName)).toEqual(["Ayesha Khan Yousafzai", "Ayesha <b>Khan"]);
+    expect(h.fs.writes).toEqual([]);
+  });
+  it("preview shows the very email that is sent afterwards, and sends nothing", async () => {
+    const res = await previewRoute.POST(signed("/api/auto/preview", r));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toContain("no-store");
+    const seen = await res.json();
+    expect(h.fs.writes).toEqual([]);
+    expect(h.mails).toEqual([]);
+    const { certId } = await (await issueRoute.POST(signed("/api/auto/issue", r))).json();
+    const sent = h.mails[0];
+    expect(seen).toEqual({
+      fromName: "PZ Academy", fromEmail: sent.sender, to: sent.toEmail, subject: sent.subject,
+      html: (sent.html as string).replaceAll(certId, "PZ-SAMPLE"),
+    });
+  });
+  it("preview says when no sender is chosen, and refuses a request that makes no sense", async () => {
+    expect((await previewRoute.POST(signed("/api/auto/preview", { ...r, email: "x" }))).status).toBe(400);
+    doc("certSettings/automatic").sender = "";
+    const res = await previewRoute.POST(signed("/api/auto/preview", r));
+    expect(res.status).toBe(422);
+    expect((await res.json()).error).toMatch(/sender/i);
   });
 });
